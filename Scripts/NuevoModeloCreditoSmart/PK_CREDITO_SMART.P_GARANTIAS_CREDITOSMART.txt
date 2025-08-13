@@ -1,0 +1,74 @@
+PROCEDURE P_GARANTIAS_CREDITOSMART( Pn_CodigoProducto in number,
+                                      Pn_CodigoSocio    in number,
+                                      C_GARANTIAS       out ref_cursor,
+                                      pv_error          out varchar2)
+  IS
+    ln_total_debe_soc_cony     number:=0;
+    ln_deuda_socio             number:=0;
+    ln_deuda_conyuge           number:=0;
+    Ln_NumCredVig              number:=0;             
+    Ln_ValorCredOtorgado       number:=0;   
+
+BEGIN
+      --calcula deuda del socio y conyuge
+      ln_deuda_socio:=PK_CREDITO_SMART.F_DEUDA_SOCIO(Pn_CodigoSocio,61);
+      ln_deuda_conyuge:=PK_CREDITO_SMART.F_DEUDA_CONYUGE(Pn_CodigoSocio,61);       
+      ln_total_debe_soc_cony:=ln_deuda_socio+ln_deuda_conyuge;
+    -- si es poliza
+    if Pn_CodigoProducto=0 then
+      --obtiene el valor de creditos garantizados con la poliza
+      OPEN C_GARANTIAS FOR
+        select '04' tiga_codigo, 0 codigo_producto, referencia, valor,fecven,
+        case when monto_max_cred>0 then monto_max_cred else 0 end monto_max_cred
+        from (      
+            select Codigo_Plazo referencia, 
+                   capital valor,
+                   to_char( trunc(fecha_vencimiento), 'dd/mm/yyyy' ) fecven,
+                   --PK_CREDITO_SMART.F_CALCULA_MONTO_MAXIMO_GARANTIA(capital, Pn_CodigoProducto) - ln_total_debe_soc_cony monto_max_cred
+                   PK_CREDITO_SMART.F_CALCULA_MONTO_MAXIMO_GARANTIA(codigo_plazo, 0) monto_max_cred
+            from Capta_Certificados_Deposito 
+            where codigo_socio=Pn_CodigoSocio
+            and estado='P'
+            and clase_poliza='N'
+            and codigo_empresa=1
+        ) tab;
+      return;
+    end if;  
+    -- si es certificados de aportacion o Fondos de Cesantia
+    if Pn_CodigoProducto=2 or Pn_CodigoProducto=7 then
+      OPEN C_GARANTIAS FOR
+        select '05' tiga_codigo, codigo_producto, referencia, valor,fecven,
+        case when monto_max_cred>0 then monto_max_cred else 0 end monto_max_cred
+        from (
+            select codigo_producto,
+                   Cuen_Numero_cuenta referencia,
+                   Cuen_Saldo_Disp valor,
+                   null fecven,
+                   --PK_CREDITO_SMART.F_CALCULA_MONTO_MAXIMO_GARANTIA(cuen_numero_cuenta, Pn_CodigoProducto) - ln_total_debe_soc_cony monto_max_cred
+                   PK_CREDITO_SMART.F_CALCULA_MONTO_MAXIMO_GARANTIA(cuen_numero_cuenta, Pn_CodigoProducto) monto_max_cred
+            from Capta_Cuentas_Socios
+            where codigo_socio=Pn_CodigoSocio
+            and codigo_producto=Pn_CodigoProducto
+            and codigo_estado not in (2) --cuenta activa
+            and codigo_empresa=1
+        ) tab;   
+        if Pn_CodigoProducto=7 then 
+            SELECT count(*),sum(cant_soli) 
+            into Ln_NumCredVig, Ln_ValorCredOtorgado 
+            FROM Cred_Creditos 
+            where codigo_socio=Pn_CodigoSocio
+            and estado_cred='L'
+            and codigo_producto in (select codigo_producto from Cred_Web_Param_Productos where estado='A' and codigo_empresa=1)
+            and codigo_empresa=1;
+            if Ln_NumCredVig>1 then
+               pv_error:='No puede continuar por que el socio mantiene 2 o mas creditos smart vigentes...';
+               return; 
+            end if;           
+        end if;
+      return;
+    end if;    
+    pv_error:='El tipo de garantia escogido es incorrecto';
+  EXCEPTION WHEN OTHERS THEN
+    pv_error:='Error general.. ' || sqlerrm;
+  END P_GARANTIAS_CREDITOSMART;
+

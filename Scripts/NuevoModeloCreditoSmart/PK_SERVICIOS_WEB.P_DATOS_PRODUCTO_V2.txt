@@ -1,0 +1,322 @@
+PROCEDURE P_DATOS_PRODUCTO_V2(Pn_CodigoEmpresa  in number,
+                                Pn_CodigoProducto in number,
+                                Pn_CodigoSocio    in number,
+                                Pn_TipoCredito    in number,--1=NORMAL, 2=NOVADO
+                                C_DATOS_PRODUCTO  out ref_cursor,
+                                Pv_Error          out varchar2)
+  IS
+
+
+    Ln_ValorTotalCuotas    number:=0;
+    ln_monto_max_poliza    number:=0;
+    ln_codigo_plazo        number:=0;
+    ln_monto_maximo        number:=0;
+    Lv_extranjero          varchar2(1):=null;
+    ln_codigo_soc_conyuge  number:=0;
+    ln_total_debe_socio    number:=0;
+    ln_total_debe_conyuge  number:=0;
+    ln_total_debe_soc_cony number:=0;
+    ln_estado_civil        number:=0;
+    ln_num_creditos        number:=0;
+    Ln_dias_mora           number:=0;
+    ln_saldo_certificados  number:=0;
+    ln_edad_socio          number:=0;
+    lv_cumple_num_pagos    varchar2(1):='N';
+    ln_existen_pagos       number:=0;
+    ln_saldo_cesantia      number:=0;
+    ln_es_empleado         number:=0;
+    Ln_total_debe_sociedad number:=0;
+    ln_saldo_deuda_conyugal number:=0;
+  BEGIN
+    --siempre manda el cursor con datos iniciales
+    OPEN C_DATOS_PRODUCTO FOR
+    select monto_maximo, 100 monto_minimo, plazo_maximo,tasa_interes,capacidad_pago,
+    nvl(capacidad_pago,0)-nvl(Ln_ValorTotalCuotas,0) capacidad_endeudamiento 
+    from 
+      (SELECT ln_monto_maximo monto_maximo,Plazo_Meses plazo_maximo,
+             (select tasa from Conf_Interes_Colocaciones 
+              where codigo_producto=a.Codigo_Producto 
+              and codigo_empresa=a.Codigo_Empresa
+              and trunc(sysdate) between trunc(fecha_vigencia_desde) and trunc(fecha_vigencia_hasta)) tasa_interes,
+             (select nvl(sum(VALOR)*(30/100),0) from Socios_Ingresos_Egresos_Cred
+              where codigo_socio=Pn_CodigoSocio
+              and tipo='I'
+              and codigo_empresa=1) capacidad_pago
+      FROM Cred_Web_Param_Productos a
+      where codigo_producto=Pn_CodigoProducto
+      and codigo_empresa=Pn_CodigoEmpresa);    
+    --    
+    
+    if Pn_TipoCredito = 1 or Pn_TipoCredito=2 then  --1=nueva 2=renovado
+      select nvl(sum(capitalcal),0) 
+      into ln_total_debe_socio 
+      from Cred_Tabla_Amortiza_Variable a,Cred_Creditos b
+      where a.Numero_Credito=b.Numero_Credito
+      and a.Codigo_Empresa=b.Codigo_Empresa
+      and estado_cred='L'
+      and codigo_socio=Pn_CodigoSocio
+      and codigo_producto=Pn_CodigoProducto
+      and estadocal='P'
+      and a.codigo_empresa=Pn_CodigoEmpresa;
+    else
+        ln_total_debe_socio:=0;
+    end if;
+
+    --obtiene el monto maximo de parametros para tipo de credito.
+    select monto_final
+    into ln_monto_maximo
+    FROM Cred_Web_Param_Productos a
+    where codigo_producto=Pn_CodigoProducto
+    and codigo_empresa=Pn_CodigoEmpresa;
+    --  
+    --valida el historial crediticio
+    select count(numero_credito) 
+    into ln_num_creditos --Lv_cumple 
+    from Cred_Creditos
+    where codigo_socio=Pn_CodigoSocio
+    and estado_cred in ('L','C')
+    and codigo_producto <> 15
+    and codigo_empresa=Pn_CodigoEmpresa;
+    
+    if ln_num_creditos>0 then
+       --valida que por lo menos tenga pagadas 12 cuotas
+       lv_cumple_num_pagos:='N';
+       
+       for cr in (select *
+                  from Cred_Creditos
+                  where codigo_socio=Pn_CodigoSocio
+                  and estado_cred in ('L','C')
+                  and codigo_producto <> 15
+                  and codigo_empresa=Pn_CodigoEmpresa
+       ) loop
+            select COUNT(*)
+            into ln_existen_pagos
+            from cred_tabla_amortiza_variable 
+            where numero_credito=cr.numero_credito
+            and estadocal='C';                
+            
+            if ln_existen_pagos>=12 then
+               lv_cumple_num_pagos:='S';   
+            end if; 
+       end loop;
+    end if;
+
+                                         
+    if ln_num_creditos<=0 or lv_cumple_num_pagos='N' then
+       ln_monto_maximo:=3000; --ANTES 2000
+    end if;
+    
+
+    -- Validacion para extranjeros --2/09/2021 por MV.
+    SELECT upper(CODIGO_IDENTIFICACION) 
+    INTO Lv_extranjero 
+    FROM SOCIOS 
+    WHERE CODIGO_SOCIO = Pn_CodigoSocio;
+        
+    if Lv_extranjero LIKE '%P%' THEN
+        IF nvl(ln_monto_max_poliza,0) = 0 THEN
+            ln_monto_maximo:=0;
+            pv_error:='Para solicitar un Credito SMART, debe disponer y seleccionar una Poliza.';
+
+            return;
+        END IF;
+    END IF; 
+    -- fin 2/09/2021
+        
+
+    --2/09/2021 valida que el monto de la sociedad conyugal no sea  mayor a 4000
+    select codigo_estado_civil  
+    into ln_estado_civil
+    from socios 
+    where codigo_socio=Pn_CodigoSocio;
+    
+    if nvl(ln_estado_civil,0) in (1, 5) then --1=casado 5=union libre 
+        --obtiene el codigo del socio del conyuge
+        begin 
+            select s.codigo_socio 
+            into ln_codigo_soc_conyuge
+            from socios_datos_conyuges c, socios s 
+            where c.codigo_socio=Pn_CodigoSocio
+            and s.mcli_numero_id=c.codigo_numero_id;
+        exception when others then
+            ln_codigo_soc_conyuge:=0;
+        end;
+
+        --obtiene creditos smart del conyuge
+        select nvl(sum(total_debe),0)
+        into ln_total_debe_conyuge
+        from (
+            select 
+            nvl((select sum(capitalcal) from cred_tabla_amortiza_variable where numero_credito=cc.numero_credito and estadocal='P'),0) total_debe
+            from cred_creditos cc
+            where codigo_socio=ln_codigo_soc_conyuge --socio conyuge
+            and codigo_producto=Pn_CodigoProducto
+            and estado_cred='L'
+        ) tab;
+    end if; --estado civil
+    
+    --  
+    if Pn_TipoCredito=1 then --mod. 13/07/2022 el monto máximo valida solo para los creditos nuevos, porque para novación el sistema toma el monto maximo y resta el valor del credito novado para el nuevo cupo
+      ln_total_debe_soc_cony:=ln_total_debe_socio; --+ln_total_debe_conyuge;  se comenta el 18/10/2021 en vista que Magaly indica que esta condición no debe tomarse en cuenta sino por socio de forma individual
+      ln_monto_maximo:=ln_monto_maximo-ln_total_debe_soc_cony;
+    end if; 
+    --quitar miguel
+    /*
+    if Pn_CodigoSocio=2901 then
+      ln_monto_maximo:=5000; 
+    end if;    
+    */
+    
+    if ln_monto_maximo<=0 then 
+       ln_monto_maximo:=0;
+       --Pv_Error:='No existe cupo suficiente para realizar el credito smart..';
+       --return; 
+    end if;       
+    
+    --6/09/2021 para controlar que no tenga d?as de mora mayor 15 en cr?ditos smart. segun conversaci?n con Henry Morocho.
+    for cred in (
+        select *
+        from cred_creditos 
+        where codigo_socio=Pn_CodigoSocio
+        and estado_cred in ('C','L')
+        and codigo_producto in (select codigo_producto from Cred_Web_Param_Productos where estado='A' and codigo_empresa=1)
+        and codigo_empresa=Pn_CodigoEmpresa
+    ) loop
+        select max(diasmoracal)
+        into Ln_dias_mora 
+        from cred_tabla_amortiza_variable
+        where numero_credito=cred.numero_credito;
+                          
+        if nvl(Ln_dias_mora,0)>15 then 
+          pv_error:='Mantiene un credito smart con mora mayor a 15 dias. ';
+          return;
+        end if;       
+    end loop; 
+    --fin 6/09/2021                    
+
+    --validaci?n de que tenga saldos en certificados de aportaci?n. solicitado por correo el 23/09/2021 
+    begin 
+        select nvl(max(cuen_saldo_total),0)
+        into ln_saldo_certificados 
+
+        from capta_cuentas_socios
+        where codigo_socio=Pn_CodigoSocio
+        and codigo_producto=2 --certificados de aportacion
+        and codigo_estado NOT IN (2);
+        
+        if ln_saldo_certificados<10 then 
+           pv_error:='Estimado Socio su saldo en certificados de aportacion es menor a $10.. no puede continuar...';
+           return;
+        end if; 
+    exception when others then
+      pv_error:='Error tomar certificados de aportacion..' || sqlerrm;
+      return;  
+    end;
+    
+    --validaci?n de la edad del socio 
+    select (months_between(sysdate,Mcli_Fecnaci)/12)
+    into ln_edad_socio
+    from socios
+    where codigo_socio=Pn_CodigoSocio;
+    
+    if ln_edad_socio<18 then 
+       pv_error:='Estimado socio Ud. no cumple con la edad para realizar este tipo de transaccion.';
+       return;
+    end if; 
+
+    --creado el 2/2/2023
+    if ln_edad_socio between 75 and 85 then
+       --verifica que no supere el valor de 30000 en deudas del socio y el conyuge seg?n req. 09/09/2021 FORMULARIO DE ASEGURABILIDAD 2
+       P_DEUDA_SOCIO_CONYUGE(Pn_CodigoSocio,
+                             0,--Pn_codigoProducto
+                             Ln_total_debe_socio,
+                             ln_total_debe_conyuge,
+                             Ln_total_debe_sociedad,
+                             PV_ERROR); 
+       ln_saldo_deuda_conyugal:=25000-Ln_total_debe_sociedad;
+       if ln_monto_maximo>ln_saldo_deuda_conyugal then 
+          ln_monto_maximo:=ln_saldo_deuda_conyugal;
+          if ln_monto_maximo<0 then 
+            ln_monto_maximo:=0;
+          end if;
+       end if;
+       --       
+    end if; 
+    
+    if ln_edad_socio>85 then --19/10/2022 antes estaba con 75 años Magaly indica que la condición es ahora solo sobre los 85 anios
+      if ln_num_creditos>0 then 
+         if ln_saldo_certificados >=100 then -- req. CONDICI?N CR?DITO SMART 21/09/2021
+            ln_monto_maximo:=round(ln_saldo_certificados*(90/100),2);
+         else
+            Pv_Error:='Estimado socio Ud. no cumple con el valor de certificados minimo de $100';
+            return;  
+         end if;  
+      else
+         null;
+         --miguel Pv_Error:='Estimado socio Ud. no cumple con historial para acceder al credito.. Edad: mayor a 70 anios';
+         --return; 
+      end if;
+    end if;
+
+  
+    --fin validaci?n. 1/10/2021
+
+    ---validación con el saldo del fondo de cesantia. mod. el 30/06/2022 segun req. Nro: AGREGAR CONDICIONES CRÉDITO SMART
+    begin 
+      select count(*)
+      into ln_es_empleado 
+      from nom_empleados
+      where codigo_socio = Pn_CodigoSocio 
+      and fecha_salida is null;   
+    exception when others then
+      ln_es_empleado:=0;
+    end;
+    
+    if ln_es_empleado>0 then 
+         begin 
+            select nvl(max(cuen_saldo_total),0)
+            into ln_saldo_cesantia 
+            from capta_cuentas_socios
+            where codigo_socio=Pn_CodigoSocio
+            and codigo_producto=7 --Fondo de Cesantia
+            and codigo_estado NOT IN (2);
+            
+            if ln_saldo_cesantia<=0 then 
+               pv_error:='Estimado Socio Ud. no dispone de fondo de Cesantia.. no puede continuar...';
+               return;
+            end if; 
+            
+            ln_monto_maximo:=round(ln_saldo_cesantia*(90/100),2);
+            if ln_monto_maximo>5000 then
+               ln_monto_maximo:=5000; 
+            end if;   
+                     
+        exception when others then
+          pv_error:='Error tomar fondo de cesantia..' || sqlerrm;
+          return;  
+        end;   
+    end if;
+    --
+                                   
+    if Pn_TipoCredito = 1 or Pn_TipoCredito=2 then  --1=nueva 2=renovado
+            OPEN C_DATOS_PRODUCTO FOR
+            select monto_maximo, 100 monto_minimo, plazo_maximo,tasa_interes,capacidad_pago,
+            nvl(capacidad_pago,0)-nvl(Ln_ValorTotalCuotas,0) capacidad_endeudamiento 
+            from 
+              (SELECT ln_monto_maximo monto_maximo,Plazo_Meses plazo_maximo,
+                     (select tasa from Conf_Interes_Colocaciones 
+                      where codigo_producto=a.Codigo_Producto 
+                      and codigo_empresa=a.Codigo_Empresa
+                      and trunc(sysdate) between trunc(fecha_vigencia_desde) and trunc(fecha_vigencia_hasta)) tasa_interes,
+                     (select nvl(sum(VALOR)*(30/100),0) from Socios_Ingresos_Egresos_Cred
+                      where codigo_socio=Pn_CodigoSocio
+                      and tipo='I'
+                      and codigo_empresa=1) capacidad_pago
+              FROM Cred_Web_Param_Productos a
+              where codigo_producto=Pn_CodigoProducto
+              and codigo_empresa=Pn_CodigoEmpresa);
+    end if;
+    
+  EXCEPTION WHEN OTHERS THEN
+    Pv_Error:='Error general... ' || sqlerrm;    
+  END P_DATOS_PRODUCTO_V2;

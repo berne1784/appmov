@@ -1,0 +1,539 @@
+------------------------------------------------------------------------
+------------------------------------------------------------------------
+------------------------------------------------------------------------
+	REEMPLAZAR ESTE PROCEDIMIENTO EN EL PK_SERVICIOS_WEB
+------------------------------------------------------------------------
+------------------------------------------------------------------------
+------------------------------------------------------------------------
+
+
+  PROCEDURE P_VERIFICA_REQUISITOS(Pn_CodigoEmpresa  in number,
+                                  Pn_CodigoProducto in number,
+                                  Pn_CodigoSocio    in number,
+                                  Pn_TipoCredito    in number,--1=NORMAL, 2=NOVADO
+                                  Pn_score          in number, 
+                                  C_APROBACION_REQ  out ref_cursor,
+                                  Pv_dictamen       out varchar2, --C=CUMPLE, N=NO CUMPLE
+                                  Pv_mensaje        out varchar2, 
+                                  PV_ERROR          out varchar2,
+                                  pn_cant_solicita  in number default 0)
+  IS
+    Lv_cumple varchar2(30):=null;
+    Ln_ValorTotalCuotas number:=0;
+    Ln_ValorCuota number:=0;
+    Lv_Identificacion varchar2(13);
+    Lv_Mensaje varchar2(5000):=null;
+    Lv_Mostrar varchar2(1):=null;
+    Ln_ValorCreditos number(16,2):=0;
+    Lv_Error varchar2(5000):=null;
+    Ln_Patrimonio number(16,2):=0;
+    ln_valorgarantia number(16,2):=0;
+    Ln_tienepoliza number:=0;
+    Ln_diasMoraCred number:=0;
+    Ln_diasMoraCredGar number:=0;
+    Ln_ValorCredOtorgado number(16,2):=0;
+    Ln_NumCredVig number:=0;
+    Lv_deudor_Garante varchar2(1):='D'; 
+    ln_num_creditos         number:=0;
+    lv_continua             varchar2(1):='S';
+    Ln_dias_mora            number:=0;
+    Ln_numero_credito       number:=0;
+    lv_restringe_cred       varchar2(1):='N';
+    Ln_total_debe_socio     number:=0;
+    Ln_total_debe_cony      number:=0;
+    Ln_total_debe_sociedad  number:=0;    
+    ln_total_ingresos       number:=0;
+    ln_total_egresos        number:=0;
+    ln_num_ultimo_cred      number:=0;
+    ln_cuotas_pag_ult_cred  number:=0;
+    Lv_historial            varchar2(1);
+    ln_cred_poliza          number:=0;
+  BEGIN
+
+    delete from cred_web_temp_cumple_req
+    where codigo_socio=Pn_CodigoSocio
+    and codigo_producto=Pn_CodigoProducto
+    and codigo_empresa=Pn_CodigoEmpresa;
+
+    begin
+      select mcli_numero_id 
+      into Lv_Identificacion
+      from socios
+      where codigo_socio=Pn_CodigoSocio
+      and codigo_empresa=Pn_CodigoEmpresa;
+    exception when no_data_found then
+      Lv_Identificacion:=null;
+    end;
+        
+    for p in (select numero_credito 
+              from Cred_Creditos
+              where codigo_socio=Pn_CodigoSocio
+              and estado_cred='L'
+              and codigo_empresa=Pn_CodigoEmpresa)
+    loop
+        select round(nvl(capitalcal,0)+nvl(interescal,0)+nvl(moracal,0)+nvl(rubroscal,0),2) 
+        into Ln_ValorCuota 
+        from Cred_Tabla_Amortiza_Variable
+        where numero_credito=p.Numero_Credito
+        and estadocal='P'
+        and codigo_empresa=Pn_CodigoEmpresa
+        and rownum=1
+        order by ordencal;
+        
+        Ln_ValorTotalCuotas:=Ln_ValorTotalCuotas+Ln_ValorCuota;
+    end loop;
+    
+    --VALIDACIONES DE LOS REQUISITOS PARA EL CREDITO    
+    for c in (SELECT codigo_producto,
+                     (select Descripcion from Cred_Web_Param_Productos where Codigo_Producto=a.Codigo_Producto and codigo_empresa=a.Codigo_Empresa) descripcion_producto, 
+                     codigo_requisito, 
+                     (select descripcion from Cred_Web_Param_Requisitos where codigo_requisito=a.codigo_requisito) descripcion_requisito
+              FROM Cred_Web_REQUISITOS_X_PROD a
+              where codigo_producto=Pn_CodigoProducto
+              and codigo_empresa=Pn_CodigoEmpresa
+              order by codigo_requisito)
+    loop
+      Lv_cumple := null;
+      Lv_Mostrar := null;
+      Lv_Mensaje := null;
+      
+      if lv_continua='S'  then 
+          case when c.Codigo_Requisito =0 then --un credito en la coop
+              --valida que el último crédito otorgado en oficina tenga pagado por lo menos 4 cuotas.
+            begin 
+                  select numero_credito
+                  into ln_num_ultimo_cred
+                  from cred_creditos 
+                  where codigo_socio=Pn_CodigoSocio
+                  and codigo_producto not in (61)
+                  and estado_cred='L'
+                  and fecha_credito in (
+                      select max(fecha_credito)
+                      from cred_creditos 
+                      where codigo_socio=Pn_CodigoSocio
+                      and estado_cred='L'
+                  );
+
+                  --verifica el numero de cuotas pagadas.
+                  select count(*)
+                  into ln_cuotas_pag_ult_cred 
+                  from cred_tabla_amortiza_variable
+                  where numero_credito=ln_num_ultimo_cred
+                  and estadocal='C';
+                  
+                  if ln_cuotas_pag_ult_cred<4 then
+                     Lv_cumple:='N';
+                     Lv_Mostrar := 'S';    
+                     lv_continua:='N';  
+                     Lv_Mensaje:='Mantiene un credito vigente que aun no se ha pagado por lo menos 4 cuotas.. ';
+                  else
+                     Lv_cumple:='S';
+                     lv_continua:='S';
+                  end if;  
+
+            exception when others then
+                 ln_num_ultimo_cred:=0;
+                 Lv_cumple:='S';
+                 lv_continua:='S';
+            end;    
+            --- fin validación que cumpla por lo menos con 4 cuotas pagadas el ultimo credito
+          when c.Codigo_Requisito =1 then --un credito en la coop
+            
+            select count(numero_credito) 
+            into ln_num_creditos --Lv_cumple 
+            from Cred_Creditos
+            where codigo_socio=Pn_CodigoSocio
+            and estado_cred in ('L','C')
+            and codigo_producto <> 15
+            and codigo_empresa=Pn_CodigoEmpresa;
+            
+            
+            for poliza in (select codigo_plazo, capital 
+                           from capta_certificados_deposito cpp
+                           where cpp.codigo_socio=Pn_CodigoSocio
+                           and cpp.estado='P')
+            loop
+                  begin 
+                    select nvl(sum(gp.valor_garantia),0) 
+                    into ln_valorgarantia
+                    from cred_creditos cr, coopcrea.cred_garantias_polizas gp
+                    where cr.numero_credito=gp.numero_credito
+                    and cr.estado_cred='L'
+                    and gp.codigo_plazo=poliza.codigo_plazo;
+                  exception when no_data_found then
+                    ln_valorgarantia:=0;
+                  end;              
+
+                  if(poliza.capital> ln_valorgarantia and (poliza.capital-ln_valorgarantia)> 1500) then
+                    Ln_tienepoliza:=Ln_tienepoliza+1;
+                  end if;
+                  
+            end loop;
+
+            --agregado el 10/05/2022 para revisar si tiene o no historial
+            p_verifica_mora_creditos(Pn_CodigoEmpresa, --pn_codigoempresa => :pn_codigoempresa,
+                                     Pn_CodigoSocio, --pn_codigosocio => :pn_codigosocio,
+                                     Lv_deudor_Garante, --pv_deudor_garante => :pv_deudor_garante,
+                                     Lv_historial,
+                                     Lv_Mensaje);            
+            
+            if (ln_num_creditos>0 and lv_historial='S') or Ln_tienepoliza>0  or Pn_score>=930 then
+               Lv_cumple:='S';
+               Lv_Mostrar := 'N';               
+               
+               --verifica que no supere el valor de 30000 en deudas del socio y el conyuge seg?n req. 09/09/2021 FORMULARIO DE ASEGURABILIDAD 2
+               P_DEUDA_SOCIO_CONYUGE(Pn_CodigoSocio,
+                                    Pn_codigoProducto,
+                                    Ln_total_debe_socio,
+                                    Ln_total_debe_cony,
+                                    Ln_total_debe_sociedad,
+                                    PV_ERROR); 
+               if Ln_total_debe_sociedad+NVL(pn_cant_solicita,0) > 30000 then
+                 Lv_cumple:='N';
+                 Lv_Mostrar := 'S';    
+                 lv_continua:='N';  
+                 Lv_Mensaje:='Con el monto solicitado de credito smart, supera los 30.000,00. Favor acercarse a nuestras oficinas para solicitar su nueva operaci?n de credito';
+               end if;          
+               --
+            else
+              Lv_cumple:='N';
+              Lv_Mensaje:='Estimado socio No dispone de historial credicio..';
+              Lv_Mostrar := 'N';
+            end if;            
+
+          when c.Codigo_Requisito =2 then --ser mayor de edad
+            begin 
+              select 'S' 
+              into Lv_cumple 
+              from socios
+              where codigo_socio=Pn_CodigoSocio
+              and (months_between(sysdate,Mcli_Fecnaci)/12) between 18 and 70
+              and codigo_empresa=Pn_CodigoEmpresa;
+                
+              Lv_Mostrar := 'N';
+            exception when no_data_found then
+              Lv_cumple := 'N';
+              Lv_Mensaje:='Estimado socio, su edad actual no le permite realizar este tipo de transaccion.<br>' ||
+                          'Las edades comprendidas son entre 18 y 70 a&ntilde;os.';
+              Lv_Mostrar := 'N';
+            end;
+
+          when c.Codigo_Requisito =3 then --casa
+            begin 
+              select 'S' 
+              into Lv_cumple 
+              from Socios_Activos_Pasivos_Credito
+              where codigo_socio=Pn_CodigoSocio
+              and cue_codigo='1.02.06'
+              and tipo='A'
+              and codigo_empresa=Pn_CodigoEmpresa;
+              Lv_Mostrar := 'N';
+            exception when no_data_found then
+              Lv_cumple := 'N';
+              Lv_Mostrar := 'N';
+            end;
+
+          when c.Codigo_Requisito =4 then --vehiculo
+            begin 
+              select 'S' 
+              into Lv_cumple 
+              from Socios_Activos_Pasivos_Credito
+              where codigo_socio=Pn_CodigoSocio
+              and cue_codigo='1.02.07'
+              and tipo='A'
+              and codigo_empresa=Pn_CodigoEmpresa;
+              Lv_Mostrar := 'N';
+            exception when no_data_found then
+              Lv_cumple := 'N';
+              Lv_Mostrar := 'N';
+            end;
+
+          when c.Codigo_Requisito =5 then  --capacidad de pago
+            Lv_cumple:='N';
+            Lv_Mostrar := 'N';
+
+          when c.Codigo_Requisito =6 then  --Credito PreAprobado
+            /*
+            begin 
+              select 'S' into Lv_cumple 
+              from cred_creditos_preaprob 
+              where trim(mcli_numero_id)=trim(Lv_Identificacion)
+              and trunc(sysdate) between trunc(fecha_inicial) and trunc(fecha_final)
+              and codigo_aprobacion=1;
+              Lv_cumple := 'S';--'S'
+              Lv_Mostrar := 'S';
+            exception when no_data_found then
+              Lv_cumple := 'N';
+              Lv_Mostrar := 'S';
+            end;
+            */
+            Lv_cumple := 'S';--'S'
+            Lv_Mostrar := 'N';
+
+          when c.Codigo_Requisito =7 then  --Credito AAA
+            Lv_Mostrar := 'S';
+            if ln_num_creditos>0 and Lv_historial='S' then --historial crediticio
+               if Pn_score>=900 then
+                 Lv_cumple:='S';
+               else
+                 Lv_cumple:='N'; 
+               end if;  
+            ELSE
+               if Pn_score>=930 then
+                 Lv_cumple:='S';
+               else
+                 Lv_cumple:='N'; 
+               end if;  
+            end if;
+    /*        
+            begin 
+              select 'S' 
+              into Lv_cumple 
+              from cred_creditos_preaprob 
+              where codigo_socio=Pn_CodigoSocio
+              and trunc(sysdate) between trunc(fecha_inicial) and trunc(fecha_final)
+              and codigo_aprobacion=2 and rownum=1;
+              Lv_Mostrar := 'S';
+              Lv_cumple := 'S';--quitar esta variable si es q valida de la tabla
+            exception when no_data_found then
+              Lv_cumple := 'N';
+              Lv_Mostrar := 'S';
+            end;
+    */
+          when c.Codigo_Requisito =8 then  --Mensajes de Credito
+              PK_SERVICIOS_WEB.P_MENSAJES_SOCIOS_CREDITOS(Pn_CodigoEmpresa,
+                                                          pn_codigosocio,
+                                                          Lv_Mensaje);
+              if Lv_Mensaje is not null then
+                Lv_cumple:='N';
+                Lv_Mensaje:=Lv_Mensaje;
+                Lv_Mostrar := 'N';
+              else  
+                Lv_cumple:='S';
+                Lv_Mostrar := 'N';
+              end if;
+          
+          --solo para credito SMART
+          when c.Codigo_Requisito =9 then  --Mantiene credito con este producto de credito
+            SELECT count(*),sum(cant_soli) 
+            into Ln_NumCredVig, Ln_ValorCredOtorgado 
+            FROM Cred_Creditos 
+            where codigo_socio=Pn_CodigoSocio
+            and estado_cred='L'
+            and codigo_producto in (select codigo_producto from Cred_Web_Param_Productos where estado='A' and codigo_empresa=1)
+            and codigo_empresa=Pn_CodigoEmpresa;
+            
+            if Ln_NumCredVig>0 then
+                --agregado el 5/08/2021 por requerimiento 
+                if Ln_NumCredVig=1 then
+                    --verfifica que el cr?dito smart vigente no tenga o haya tenido mora
+                    select numero_credito
+                    into ln_numero_credito
+                    from cred_creditos 
+                    where codigo_socio=Pn_CodigoSocio
+                    and estado_cred='L'
+                    and codigo_producto in (select codigo_producto from Cred_Web_Param_Productos where estado='A' and codigo_empresa=1)
+                    and codigo_empresa=Pn_CodigoEmpresa;
+                    
+                    select max(diasmoracal)
+                    into Ln_dias_mora 
+                    from cred_tabla_amortiza_variable
+                    where numero_credito=ln_numero_credito;
+                      
+                    if nvl(Ln_dias_mora,0)>15 then 
+                      Lv_Mensaje:='Mantiene un credito smart mora mayor a 15 dias. ';
+                      lv_restringe_cred:='S';
+                      Lv_cumple:='N';
+                      Lv_Mostrar:= 'N';
+                    end if;
+                    
+                    --
+                end if;
+                -- fin 5/08/2021
+                
+              
+                if Ln_ValorCredOtorgado>=5000 then --ANTES 4000
+                      Lv_cumple:='N';
+                      Lv_Mensaje:='Estimado Socio no puede continuar porque mantiene cr?ditos que supera el monto permitido..';
+                      Lv_Mostrar := 'N';                
+                else    
+                    if Ln_NumCredVig >1 and Pn_TipoCredito=1 then   --6/07/2021 comento hasta ver el novado
+                      Lv_cumple:='N';
+                      lv_restringe_cred:='S';
+                      Lv_Mensaje:='Estimado Socio no puede continuar porque mantiene 2 creditos vigentes con este producto. .';
+                      Lv_Mostrar := 'N';
+                    else --novado
+                      if Ln_NumCredVig >2 then
+                          Lv_cumple:='N';
+                          Lv_Mostrar:='N';
+                      else  
+                          Lv_cumple:='S';
+                          Lv_Mostrar:='N';
+                      end if;
+                    end if;
+                end if;
+                
+                --30/06/2022 controla unicamente que tenga un crédito smart y con respaldo de poliza
+                --req. AGREGAR CONDICIONES CRÉDITO SMART
+                --verifica si el crédito actual es con poliza o no
+                if Ln_NumCredVig=1 then 
+                  if Pn_TipoCredito=1 then --1 credito nuevo 2=novado
+                    select count(*) 
+                    into ln_cred_poliza
+                    from cred_garantias_polizas
+                    where numero_credito in 
+                    (SELECT numero_credito 
+                    FROM Cred_Creditos 
+                    where codigo_socio=Pn_CodigoSocio
+                    and estado_cred='L'
+                    and codigo_producto in (select codigo_producto from Cred_Web_Param_Productos where estado='A' and codigo_empresa=1)
+                    and codigo_empresa=Pn_CodigoEmpresa
+                    );     
+                        
+                    if nvl(ln_cred_poliza,0)=0 then
+                       --se obliga que el siguiente crédito sea con poliza.
+                       Lv_cumple:='N';
+                       Lv_Mostrar:= 'N';  
+                       Lv_Mensaje:='Estimado Socio para continuar debe escoger una poliza...';                      
+                    end if;                                  
+                  end if; --Pn_TipoCredito=1 then --1 credito nuevo 2=novado
+                end if; 
+            else --no mantiene creditos vigentes de este producto.
+                Lv_cumple:='S';
+                Lv_Mostrar:='N';
+            end if; -- numero de creditos
+            
+          --si es q es el socio vinculado no puede realizar aperaciones crediticias
+          -- verifica si el socio es familiar de algun empleado de la cooperativa
+          when c.Codigo_Requisito =10 then  --Mantiene credito con este prodcuto de credito
+            P_VERIFICA_FAMILIAR_EMPL( Pn_CodigoSocio,
+                                      Lv_Identificacion,
+                                      Lv_Mensaje,
+                                      LV_ERROR);
+            if Lv_error is null then
+              if Lv_Mensaje is not null then
+                Lv_cumple:='N';
+                Lv_Mensaje:='Ud. es un socio vinculado. No puede realizar esta operacion.. Gracias.';
+                Lv_Mostrar := 'N';
+              else
+                Lv_cumple:='S';
+                Lv_Mostrar := 'N';
+              end if;
+            else
+              Lv_cumple:='N';
+              Lv_Mostrar := 'N';
+            end if;
+
+          when c.Codigo_Requisito =11 then  --Patrimonio e ingresos y egreso
+            
+              -- vaida que tenga ingresado los ingresos y egregos
+              SELECT sum(valor)
+              into ln_total_ingresos 
+              FROM SOCIOS_INGRESOS_EGRESOS_CRED 
+              WHERE CODIGO_SOCIO=Pn_CodigoSocio 
+              and tipo='I';
+
+              SELECT sum(valor)
+              into ln_total_egresos 
+              FROM SOCIOS_INGRESOS_EGRESOS_CRED 
+              WHERE CODIGO_SOCIO=Pn_CodigoSocio 
+              and tipo='E';
+
+              SELECT NVL(ACTIVO,0)-NVL(PASIVO,0) PATRIMONIO into Ln_Patrimonio FROM (
+              select (SELECT sum(VALOR)
+              FROM SOCIOS_ACTIVOS_PASIVOS_CREDITO
+              WHERE CODIGO_SOCIO =Pn_CodigoSocio
+              AND TIPO = 'A'
+              AND CODIGO_EMPRESA = Pn_CodigoEmpresa)ACTIVO,
+              (SELECT sum(VALOR)
+              FROM SOCIOS_ACTIVOS_PASIVOS_CREDITO
+              WHERE CODIGO_SOCIO =Pn_CodigoSocio
+              AND TIPO = 'P'
+              AND CODIGO_EMPRESA = Pn_CodigoEmpresa) PASIVO 
+              from dual);
+
+            if Ln_Patrimonio < 0 then
+              Lv_cumple:='N';
+              Lv_Mensaje:='Estimado socio(a). Debe actualizar su informaci&oacute;n Patrimonial. Por favor acercarse ha cualquier oficina de la Institucion.. Gracias. ';
+              Lv_Mostrar := 'N';
+            else
+              Lv_cumple:='S';
+              Lv_Mostrar := 'N';
+            end if;
+
+            if nvl(ln_total_ingresos,0)<=0 then 
+                Lv_cumple:='N';
+                Lv_Mensaje:='Estimado socio(a). Debe actualizar su informaci&oacute;n de Ingresos. Por favor acercarse ha cualquier oficina de la Institucion.. Gracias. ';
+                Lv_Mostrar := 'N';
+            end if;
+
+            if nvl(ln_total_egresos,0)<=0 then 
+                Lv_cumple:='N';
+                Lv_Mensaje:='Estimado socio(a). Debe actualizar su informaci&oacute;n de Egresos. Por favor acercarse ha cualquier oficina de la Institucion.. Gracias. ';
+                Lv_Mostrar := 'N';
+            end if;
+
+          ----dias mora credito socio y garante
+          when c.Codigo_Requisito =12 then
+            /*  
+            PK_SERVICIOS_WEB.P_VERIFICA_MORA_CREDITOS ( Pn_CodigoEmpresa,
+                                                        Pn_CodigoSocio,
+                                                        Lv_deudor_Garante,
+                                                        Lv_Mensaje);    
+            */
+            p_verifica_mora_creditos(Pn_CodigoEmpresa, --pn_codigoempresa => :pn_codigoempresa,
+                                     Pn_CodigoSocio, --pn_codigosocio => :pn_codigosocio,
+                                     Lv_deudor_Garante, --pv_deudor_garante => :pv_deudor_garante,
+                                     Lv_historial,
+                                     Lv_Mensaje);                                                              
+
+
+            if Lv_Mensaje is not null and Lv_deudor_Garante='D' then
+              Lv_cumple:='N';
+              Lv_Mensaje:=Lv_Mensaje;
+              Lv_Mostrar := 'S';
+            else
+              Lv_cumple:='S';
+              Lv_Mostrar := 'N';
+            end if;
+/*
+            if Lv_Mensaje is not null and Lv_deudor_Garante='G' then
+              Lv_cumple:='N';
+              Lv_Mensaje:=Lv_Mensaje;
+              Lv_Mostrar := 'S';
+            else
+              Lv_cumple:='S';
+              Lv_Mostrar := 'N';
+            end if;
+*/
+          end case;  
+          
+          insert into cred_web_temp_cumple_req
+            (codigo_empresa, codigo_socio, codigo_producto, codigo_requisito, descripcion, cumple, mensaje,mostrar_pantalla)
+          values
+            (Pn_codigoEmpresa, Pn_codigoSocio, c.Codigo_Producto, c.Codigo_Requisito, c.Descripcion_Requisito, Lv_cumple,Lv_Mensaje,Lv_Mostrar);
+          
+          if Lv_cumple='S' then
+             Pv_dictamen:='C';
+             Pv_mensaje:=c.Descripcion_Requisito;
+          else
+             Pv_dictamen:='N';
+             lv_continua:='N';
+             --Pv_mensaje:='No cumple: ' || c.Descripcion_Requisito || ' Score: ' || Pn_score;
+             Pv_mensaje:='No procede: ' || nvl(Lv_Mensaje,'requisito') || ' Score: ' || Pn_score;
+             --Pv_mensaje:=nvl(Pv_mensaje,'No cumple: ' || c.Descripcion_Requisito) || ' Score: ' || Pn_score;
+          end if;
+      end if; --lv_continua
+    end loop;  
+
+    OPEN C_APROBACION_REQ FOR
+      select codigo_requisito,descripcion, cumple, mensaje, mostrar_Pantalla mostrarPantalla, lv_restringe_cred as restringe
+      from cred_web_temp_cumple_req
+      where codigo_socio=Pn_CodigoSocio
+      and codigo_producto=Pn_CodigoProducto
+      and codigo_empresa=Pn_CodigoEmpresa
+      order by codigo_requisito;
+      
+    commit;  
+  END P_VERIFICA_REQUISITOS;    
+  

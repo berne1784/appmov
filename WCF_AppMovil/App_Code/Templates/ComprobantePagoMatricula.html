@@ -1,0 +1,265 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            -webkit-box-sizing: border-box;
+            box-sizing: border-box;
+            font-family: sans-serif;
+        }
+
+        .th-header {
+            height: 20px;
+            width: 300px;
+            padding-right: 5%;
+            padding-left: 10%;
+        }
+
+        .table-header {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .container {
+            width: 100%;
+            padding: 0px;
+        }
+
+        .content {
+            margin: 0 auto;
+            width: 100%;
+            background: #fafafa;
+        }
+
+        .logo {
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+            .logo img {
+                width: 100%;
+                height: 110px;
+                display: block;
+            }
+
+        .txt {
+            /*padding: 20px;*/
+            padding-left: 20px;
+            padding-right: 25px;
+        }
+
+            .txt h1 {
+                font-size: 20px;
+                margin-bottom: 12px;
+                letter-spacing: 2px
+            }
+
+        .field {
+            width: 100%;
+        }
+
+            .field h2 {
+                font-size: 14px;
+                letter-spacing: 2px;
+                padding: 6px 12px;
+                padding-top: 8px;
+                color: #FFF;
+                background: #FEBE29;
+                text-align: center;
+                border-top-right-radius: 8px;
+                border-top-left-radius: 8px;
+                border: 1px solid #007fc6;
+            }
+
+        .mensaje {
+            border: 1px solid #007fc6;
+            padding-bottom: 0;
+            padding-top: 8px;
+            padding-left: 0px;
+            padding-right: 0px;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+        }
+
+            .mensaje table {
+                margin: 0 auto;
+                font-size: 13px;
+                margin-bottom: 10px;
+                letter-spacing: 1px;
+                color: #6d6d6d;
+                width: 100%;
+                padding-right: 5%;
+                padding-left: 5%;
+                padding-top: 2%;
+                padding-bottom: 2%;
+            }
+
+        .center {
+            text-align: center;
+        }
+
+        .justify {
+            text-align: justify;
+        }
+
+        .right {
+            text-align: right;
+        }
+
+        .left {
+            text-align: left;
+        }
+
+        .footer {
+            border-top: 1px solid #efefef;
+            width: 100%;
+            margin-top: 15px;
+            padding: 10px;
+            background: #f5f5f5;
+        }
+
+            .footer p {
+                font-size: 12px;
+                text-align: center;
+                color: #575757;
+                margin-bottom: 2px;
+            }
+
+                .footer p a {
+                    color: #22559c;
+                }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="content">
+            <div class="logo">
+                <!--<img src="https://vimasistem.com/cooperativas_img/banner-mail-crea.png">-->
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/header.png">
+            </div>
+
+            <div class="txt">
+                <div class="field">
+                    <h2>COMPROBANTE DE PAGO DE SERVICIOS</h2>
+                    <div class="mensaje" style="margin: 0 auto;">
+                        <div style="display: flex; justify-content: space-between;">
+                            <div>
+                                <table class="table-header">
+                                    <tr>
+                                        <th class="left th-header">FECHA DE TRANSACCIÓN:</th>
+                                        <td class="left">[fechaPago]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">CANAL DE RECAUDACIÓN:</th>
+                                        <td class="left">[canal]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">TIPO DE RECAUDACIÓN:</th>
+                                        <td class="left">[TIPORECAUDACION]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">IDENTIFICACIÓN:</th>
+                                        <td class="left">[IDENTIFICACION]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">PLACA:</th>
+                                        <td class="left">[PLACA]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">PROPIETARIO:</th>
+                                        <td class="left">[cliente]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">TIPO DE PAGO:</th>
+                                        <td class="left">[tipoPago]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">AUT. SRI:</th>
+                                        <td class="left">[AUTSRI]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">CHASIS:</th>
+                                        <td class="left">[CHASIS]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">AVALUO:</th>
+                                        <td class="left">[AVALUO]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">TASAS ANT:</th>
+                                        <td class="left">[TASAANT]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">IMPUESTO A LA PROPIEDAD:</th>
+                                        <td class="left">[IMPUESTOPROPIEDAD]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">IMPUESTO AL RODAJE:</th>
+                                        <td class="left">[IMPUESTORODAJE]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">VALOR TRANSACCIÓN:</th>
+                                        <td class="left">[vservicio]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">COMISIÓN:</th>
+                                        <td class="left">[vcomision]</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="left th-header">TOTAL:</th>
+                                        <td class="left">[vtotal]</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                        <div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!--<div class="txt">
+                <div class="field">
+                    <div class="mensaje" style="margin: 0 auto;">
+                        <p style="color:grey" class="left th-header">FECHA DE TRANSACCIÓN: [fechaPago]</p>
+                        <p style="color:grey" class="left th-header">CANAL DE RECAUDACIÓN: [canal]</p>
+                        <p style="color:grey" class="left th-header">[LINEA[6]]</p>-->
+            <!--TIPO RECUADACION-->
+            <!--<p style="color:grey" class="left th-header">[LINEA[9]]</p>--> <!--IDENTIFICACION-->
+            <!--<p style="color:grey" class="left th-header">PLACA: [PLACA]</p>--> <!--PLACA-->
+            <!--<p style="color:grey" class="left th-header">CODIGO CLIENTE: [codigo]</p>-->
+            <!--<p style="color:grey" class="left th-header">PROPIETARIO: [cliente]</p>
+            <p style="color:grey" class="left th-header">TIPO DE PAGO: [tipoPago]</p>
+            <p style="color:grey" class="left th-header">[AUTSRI]</p>-->
+            <!--AUTSRI-->
+            <!--<p style="color:grey" class="left th-header">[CHASIS]</p>--> <!--CHASIS-->
+            <!--<p style="color:grey" class="left th-header">[AVALUO]</p>--> <!--AVALUO-->
+            <!--<p style="color:grey" class="left th-header">[TASAANT]</p>--> <!--TASAS ANT-->
+            <!--<p style="color:grey" class="left th-header">[IMPUESTOPROPIEDAD]</p>--> <!--IMPUESTO A LA PROPIEDAD-->
+            <!--<p style="color:grey" class="left th-header">[IMPUESTORODAJE]</p>--> <!--IMPUESTO AL RODAJE-->
+            <!--<p style="color:grey" class="left th-header">[vservicio]</p>
+            <p style="color:grey" class="left th-header">[vcomision]</p>
+            <p style="color:grey" class="left th-header">[vtotal]</p>-->
+            <!--<p style="color:grey" class="left th-header">TITULAR DE LA CUENTA: [titularCuenta]</p>-->
+            <!--<p style="color:grey" class="left th-header">[LINEA[13]]</p>--> <!--TASA SPPAT-->
+            <!--</div>
+                </div>
+            </div>-->
+
+            <div class="footer">
+                <p>
+                    Para mayor informaci&oacute;n puede ingresar a <strong>CREA Ltda.</strong> a trav&eacute;s de <a> www.crea.fin.ec </a> informaci&oacute;n y dudas <a> info@crea.fin.ec </a>
+                </p>
+                <p>
+                    &copy; Todos los derechos reservados.
+                </p>
+
+            </div>
+        </div>
+    </div>
+</body>
+</html>

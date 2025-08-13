@@ -1,0 +1,135 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Oracle.ManagedDataAccess.Client;
+using System.Data;
+using System.Diagnostics;
+using System.Globalization;
+
+namespace CapaDatos
+{
+    public class clsConectar
+    {
+        protected readonly CultureInfo ecuadorCulture = new CultureInfo("es-EC");
+        protected OracleConnection cn;
+
+        public clsConectar(string sUser, string sPass, string sHost)
+        {
+            cn = (new clsOracleConnectionManager(false, sUser, sPass, sHost)).GetConnection();
+
+            //cn = (new clsOracleConnectionManager(true, sUser, sPass, sHost)).GetConnection();
+          //  cn = new OracleConnection("Data Source=" + sHost + "; User Id=" + sUser + "; Password=" + sPass + ";");
+        }
+
+        public DataSet DevolverDataSet(OracleCommand command, out string sError)
+        {
+            OracleDataAdapter da = new OracleDataAdapter(command);
+            DataSet ds = null;
+
+            try
+            {
+                cn.Open();
+                ds = new DataSet();
+                da.Fill(ds);
+                sError = "";
+            }
+            catch (Exception ex)
+            {
+                Trace.Write(ex.Message);
+                sError = ex.Message;
+            }
+            finally
+            {
+                da.Dispose();
+                cn.Close();
+                cn.Dispose();
+            }
+
+            return ds;
+        }
+
+        public DataSet DevolverDatasetFunciones(OracleCommand comando, out string sError)
+        {
+            DataSet dt = null;
+            OracleDataReader rdr = null;
+            try
+            {
+                cn.Open();
+                comando.ExecuteNonQuery();
+                rdr = comando.ExecuteReader();
+                dt = new DataSet();
+                dt.Tables.Add("Tabla");
+                dt.Tables[0].Load(rdr);
+                sError = "";
+            }
+            catch (Exception ex)
+            {
+                Trace.Write(ex.Message);
+                sError = ex.Message;
+            }
+            finally
+            {
+                comando.Dispose();
+                cn.Close();
+            }
+            return dt;
+        }
+
+        public bool GrabarActualizarEliminar(OracleCommand comando, out string sError)
+        {
+            bool ban;
+            try
+            {
+                cn.Open();
+                comando.ExecuteNonQuery();
+                ban = true;
+                sError = "";
+            }
+            catch (Exception ex)
+            {
+                Trace.Write(ex.Message);
+                ban = false;
+                sError = ex.Message;
+            }
+            finally
+            {
+                comando.Dispose();
+                cn.Close();
+            }
+            return ban;
+        }
+
+        public bool GrabarActualizarEliminarTransaccion(OracleCommand comando, out string sError)
+        {
+            bool ban;
+            try
+            {
+                comando.ExecuteNonQuery();
+                ban = true;
+                sError = "";
+            }
+            catch (Exception ex)
+            {
+                Trace.Write(ex.Message);
+                ban = false;
+                sError = ex.Message;
+            }
+            finally
+            {
+                comando.Dispose();
+            }
+            return ban;
+        }
+
+        public DataSet CargarDatosSql(string sql, out string sError)
+        {
+            OracleCommand myCMD = new OracleCommand(sql, cn);
+            myCMD.CommandType = CommandType.Text;
+
+            DataSet dt = DevolverDataSet(myCMD, out sError);
+
+            return dt;
+        }
+    }
+}

@@ -1,0 +1,266 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            -webkit-box-sizing: border-box;
+            box-sizing: border-box;
+            font-family: sans-serif;
+        }
+
+        th {
+            height: 25px;
+            width: 350px;
+            background: white;
+            border-bottom: 1px solid white;
+            padding-left: 5%;
+        }
+
+        td {
+            border-bottom: 1px solid white;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .container {
+            width: 100%;
+            padding: 15px;
+        }
+
+        .content {
+            margin: 0 auto;
+            width: 60%;
+            background: #fafafa;
+        }
+
+        .logo {
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+            .logo img {
+                width: 100%;
+                display: block;
+            }
+
+        .txt {
+            padding: 20px;
+        }
+
+            .txt h1 {
+                font-size: 20px;
+                margin-bottom: 12px;
+                letter-spacing: 2px
+            }
+
+        .field {
+            width: 100%;
+        }
+
+            .field h2 {
+                font-size: 14px;
+                letter-spacing: 2px;
+                padding: 6px 12px;
+                padding-top: 8px;
+                color: #FFF;
+                background: #007fc6;
+                text-align: center;
+                border-top-right-radius: 8px;
+                border-top-left-radius: 8px;
+            }
+
+        .mensajeNComprobante {
+            border: 0px transparent;
+            border-bottom-right-radius: 8px;
+            border-bottom-left-radius: 8px;
+            background-color: #142f47;
+        }
+
+        .mensaje {
+            border: 0px transparent;
+            padding-bottom: 0%;
+            padding-top: 0px;
+            padding-left: 0px;
+            padding-right: 0px;
+            background-color: white;
+            border-bottom-right-radius: 8px;
+            border-bottom-left-radius: 8px;
+            top: 0;
+        }
+
+            .mensaje table {
+                margin: 0 auto;
+                font-size: 13px;
+                margin-bottom: 10px;
+                letter-spacing: 1px;
+                color: #6d6d6d;
+                width: 100%;
+                padding-right: 5%;
+                padding-left: 5%;
+                padding-top: 2%;
+            }
+
+        .center {
+            text-align: center;
+        }
+
+        .justify {
+            text-align: justify;
+        }
+
+        .right {
+            text-align: right;
+        }
+
+        .left {
+            text-align: left;
+        }
+
+        .footer {
+            border-top: 1px solid #efefef;
+            width: 100%;
+            margin-top: 15px;
+            padding: 10px;
+            background: #f5f5f5;
+        }
+
+            .footer p {
+                font-size: 12px;
+                text-align: center;
+                color: #575757;
+                margin-bottom: 2px;
+            }
+
+                .footer p a {
+                    color: #22559c;
+                }
+        .imagenFondo {
+            position: relative;
+        }
+         .texto1{
+            position: absolute;
+            text-align: center;
+            font-weight: 700;
+            top: 42%;
+            left: 46%;
+            transform: translate(-32%, 0%);
+            color: #0b273f;
+            font-size: 126%;
+         }
+         .debito{
+            position: absolute;
+            text-align: center;
+            top: 52%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #0b273f;
+         }
+         .field-debito{
+            font-size: 14px;
+            letter-spacing: 2px;
+            padding: 6px 12px;
+            padding-top: 8px;
+            background: white;
+            border-radius: 8px;
+            height: 102px;
+            display: flex;
+            border: 2px solid #fafafa;
+         }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="content">
+            <div class="logo">
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/header2.png">
+            </div>
+            <div class="txt">
+                <div class="field">
+                    <h2>AUTORIZACION</h2>
+                    <div class="mensaje" style="margin: 0 auto;">
+                        <div style="padding-bottom: 1%;" align="center">
+                            <img width="12%" height="12%" src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/checkcoprobante.png">
+                            <h1 style="font-weight: 800; color: #142f47;" class="center">Número Autorización</h1>
+                            <h4 style="font-weight: 400; color: #8d8d8d;" class="center">Monto</h4>
+                            <h1 style="font-weight: 800; font-size: 2rem; color: #142f47; padding-bottom: 1%;" class="center">[NUMERO_AUTORIZACION]</h1>
+                            <span style="padding-bottom: 1rem; color: #8d8d8d"><em>Vive la verdadera experiencia <font color="#258cd1ff">FINTECH</font></em></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="padding-right: 5%; padding-left: 5%; padding-bottom: 2%;">
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/persona.png" width="7%" height="8%" style="position: absolute; transform: translate(26%, 12%)">
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/dinero.png" width="7%" height="8%" style="position: absolute; transform: translate(26%, 140%)">
+                <div class="field-debito">
+                    <div style="padding-left: 17%; padding-top: 8px;">
+                        <h4 style="font-weight: 300; color: #8d8d8d;">Orden de retiro al Sr/a</h4>
+                        <h3 style="font-weight: 700; color: #142f47;">[APELLIDOS_NOMBRE_DEBITO]</h3>
+                        <h3 style="font-weight: 500; color: #142f47;">ID: <font style="font-weight: 700;" color="#142f47">[IDENTIFICACION]</font></h3>
+                    </div>
+                </div>
+                <div class="field-debito">
+                    <div style="padding-left: 17%; padding-top: 2.5%;">
+                        <h4 style="font-weight: 300; color: #8d8d8d;">Por el valor de:</h4>
+                        <h3 style="font-weight: 700; color: #142f47;">[VALOR]</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div style="padding-right: 5%; padding-left: 5%;">
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/retirocajero.png" width="7%" height="8%" style="position: absolute; transform: translate(26%, 12%)">
+                <img src="https://ws.crea.fin.ec/PaginaWeb/Images/comprobantes/tiempomaximo.png" width="7%" height="8%" style="position: absolute; transform: translate(26%, 140%)">
+                <div class="field-debito" style="border: transparent;">
+                    <div style="padding-left: 17%; padding-top: 1px;">
+                        <h3 style="font-weight: 700; color: #142f47; padding-top: 2%;">: Estimado socio, el número de autorización generado debe ser entregado al cajero de la cooperativa para ejecutar su transacción.</h3>
+                    </div>
+                </div>
+                <div class="field-debito" style="border: transparent;">
+                    <div style="padding-left: 17%; padding-top: 4%;">
+                        <h3 style="font-weight: 700; color: #142f47;">: El tiempo máximo de validez del número de autorización es de 1 día, considere por favor los horarios de atención en nuestras oficinas.</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div style="padding-right: 5%; padding-left: 5%;">
+
+                <div class="field-debito" style="height: auto !important;">
+                    <table>
+                        <tr style="height: 1px;">
+                            <th style="text-align: left; font-weight: 600; color: #8d8d8d;">Fecha Desde:</th>
+                            <td style="text-align: right; font-weight: 800; color: #142f47">[FECHA]</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="field-debito" style="height: auto !important;">
+                    <table>
+                        <tr style="height: 1px;">
+                            <th style="text-align: left; font-weight: 600; color: #8d8d8d;">Fecha Hasta:</th>
+                            <td style="text-align: right; font-weight: 800; color: #142f47">[FECHAFIN]</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <div class="footer">
+                <p>
+                    Para mayor informaci&oacute;n puede ingresar a <strong>CREA Ltda.</strong> a trav&eacute;s de <a> www.crea.fin.ec </a> informaci&oacute;n y dudas <a> info@crea.fin.ec </a>
+                </p>
+                <p>
+                    &copy; Todos los derechos reservados.
+                </p>
+
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1058 @@
+PROCEDURE P_GENERA_CREDITO_WEB_LINEA(Pn_CodigoEmpresa          in number,
+                                       Pv_cuenta             in varchar2,
+                                       Pn_CodigoSocio            in number,
+                                       Pn_CodigoProducto         in number,
+                                       Pn_Cod_DestinoEcon        in varchar2,
+                                       Pv_Desc_DestinoEcon       in varchar2,
+                                       Pn_MontoSolicitado        in number,
+                                       Pn_PlazoNumCuotas         in number,
+                                       Pv_tipoAmortizacion       in varchar2,
+                                       Pv_ObsDestEcon            in varchar2,
+                                       Pn_NumeroCreditoAnterior1 in number,
+                                       Pn_NumeroCreditoAnterior2 in number,
+                                       Pn_NumeroCredito          in number,
+                                       PV_ID_DISPOSITIVO         in varchar2,
+                                       PV_PLATAFORMA             in varchar2,
+                                       Pv_tipo_garantia          in varchar2,
+                                       Pn_codigo_prod_garantia   in number,
+                                       Pn_num_ref_garantia       in number, --viene 0 si es q no existe con garantia de poliza                                      
+                                       Pv_mensaje                out varchar2,
+                                       Pv_Error                  out VARCHAR2,
+                                       PD_FECHA_PRIM_PAGO  IN DATE DEFAULT sysdate)
+  is
+    Ln_Cuenta_Socio number;
+    Ln_numeroTRX number;
+    Lv_Error varchar2(500):=null;
+    lv_destino_geo varchar2(20):=null;
+    Ln_CodigoUsuario number:=716;
+    Ld_FechaGenera date:=sysdate;
+
+    Ln_Codigo_Sucursal number:=0;
+    Ln_Codigo_Agencia number:=1;
+    Ln_Codigo_Moneda number:=1;
+    Lv_MismoDia varchar2(1):='S';
+    Ln_NumDias number:=0;
+    Ln_Per_Gracia number:=0;
+    Ln_Per_Gracia1 number:=0;
+    Ln_Total_Rubros number(16,2):=0;
+    Ln_TotalRub_SV number(16,2):=0;
+    Ln_carga_tablas number:=0;
+    Ln_Tasa_Interes number(16,2):=0;
+    Ln_Mora number(16,2):=0;
+    C_IMPCRED ref_cursor;
+    C_RUBROS ref_cursor;
+    C_TABLA ref_cursor;
+    Ln_Tea number(16,8):=0;
+    Ln_Tir number(16,8):=0;
+    Ln_CodigoGrupo  number:=0;
+    Ln_Tipo_Cartera number:=0;
+    --para los cursores
+    --impuestos
+    Ln_codigo_tipo_impuesto number:=0;
+    Lv_descripcion varchar2(30):=null;
+    Lv_tabla varchar2(30):=null;
+    Lv_campo varchar2(30):=null;
+    Lv_valor_porc varchar2(30):=null;
+    Ln_valor number:=0;
+    Ln_valor_total number:=0;
+    Lv_modifica_interes varchar2(100):=null;
+    --rubros
+    Ln_CodigoOtRubAd number:=0;
+    Lv_ValorPorcRub varchar2(10):=null;
+    Ln_ValorCodigoOtRub number:=0;
+    Ln_ValorRubroFlat number:=0;
+    Ln_ValorRubro_SV number:=0;
+    Ln_ValorRubro_SV_SC number:=0;
+    Ln_FormaAplicaRub number:=0;
+    Ln_CuenNumeroCuentaRub number:=0;
+    Ln_CodigoProdCaptaRub number:=0;
+    Ln_TipoCuentaRub varchar2(10):=null;
+    lv_tipoCalculo varchar2(10):=null;
+    lv_cuecodigo varchar2(10):=null;
+    lv_modvalor varchar2(10):=null;
+
+    codigo_transaccion_cap number:=0;
+    codigo_concepto_cap    number:=0;
+    codigo_producto_cap    number:=0;
+    Lv_IdentificacionSocio Varchar2(20):=null;
+    Ln_CodigoSucursalSocio number:=0;
+    
+    Ln_numero_formaliza       number:=0;
+    Ln_ValorPoliza            number(16,2):=0;
+    Ld_fechaVencimientoPoliza date:=null;
+    Ln_Dias_Plazo             number:=0;
+    ln_existe_cred            number:=0;
+    Ln_ejecutado_proceso      number:=0;
+    Lv_extranjero             Varchar2(20):=null;
+    Ln_montomaximo            number(16,2):=0;
+    Ln_PlazoNumCuotas         number:=Pn_PlazoNumCuotas;
+    Pn_Tea                    number(16,8):=0;
+    ln_dias_periodo           number:=0;
+    lv_nombres_conyuge          varchar2(60):=''; 
+    lv_apellidos_conyuge        varchar2(60):=''; 
+    lv_cedula_conyuge           varchar2(13):='';
+    ln_codigo_est_civil         number(2):=0;
+
+  BEGIN    
+    --mod. 20/08/2021 para que se genere el cr?dito ?nicamente si estan ejecutados los procesos autom?ticos.
+    BEGIN
+        SELECT count(*) 
+        into Ln_ejecutado_proceso 
+        FROM sifv_control_procesos_auto
+        where PRAU_CODIGO=99 
+        AND TRUNC(FECHA_PROCESO) = TRUNC(SYSDATE);
+    EXCEPTION WHEN NO_DATA_FOUND THEN
+        Ln_ejecutado_proceso := 0;      
+    END;
+
+    if Ln_ejecutado_proceso <= 0 then
+        pv_error:='No se puede generar creditos sin estar ejecutados los procesos autom?ticos!!!';
+        pv_mensaje:='No se puede generar el credito en este momento por favor intente luego de 30 minutos';
+        return;
+    end if;     
+   
+    -- Prevencion de repeticion de creditos
+    BEGIN
+      insert into cred_creditos_liquidados values(
+      pn_numerocredito,
+      Pn_CodigoProducto,
+      pn_codigosocio,
+      trunc(sysdate),
+      sysdate,
+      'L',
+      Pn_MontoSolicitado
+      );
+    EXCEPTION WHEN OTHERS THEN
+      pv_error:='No se puede generar mas de 1 credito en el dia.';
+      pv_mensaje:='No se puede generar mas de 1 credito en el dia.';
+      return;
+    END;  
+
+    -- Validacion para extranjeros --17/09/2021 por MV.
+    Lv_extranjero:=pk_credito_smart.F_SOCIO_ES_EXTRANJERO(Pn_CodigoSocio,pv_error,Pv_Error);
+    
+    if Lv_extranjero = 'S' THEN
+        if Pv_tipo_garantia='04' then 
+            IF nvl(Pn_num_ref_garantia,0) = 0 THEN
+                pv_error:='Para solicitar un Credito SMART socio extranjero, debe disponer y seleccionar una Poliza.' || Pn_CodigoSocio ||'-'|| Lv_extranjero;
+                pv_mensaje:='Para solicitar un Credito SMART socio extranjero, debe disponer y seleccionar una Poliza.' || Pn_CodigoSocio ||'-'|| Lv_extranjero;
+                return;
+            ELSE
+              SELECT ((CAPITAL*90)/100) 
+              INTO Ln_montomaximo 
+              FROM capta_certificados_deposito 
+              WHERE CODIGO_PLAZO = Pn_num_ref_garantia ;
+                  
+              IF Pn_MontoSolicitado>nvl(Ln_montomaximo,0) THEN
+                pv_error:='Monto maximo permitido del Credito SMART, de acuerdo a su Poliza es de : ' || Ln_montomaximo;
+                pv_mensaje:='Monto maximo permitido del Credito SMART, de acuerdo a su Poliza es de : ' || Ln_montomaximo;
+                return;       
+              END IF;
+            END IF;
+        end if; 
+    END IF; 
+   
+   
+  
+    --mod. 19/08/2021
+    if Pn_CodigoProducto=61 then --smart
+       select count(*)
+       into ln_existe_cred
+       from cred_creditos cc
+       where codigo_socio=Pn_CodigoSocio
+       and trunc(fecha_credito)=trunc(sysdate)
+       and estado_cred='L'
+       and cant_soli=Pn_MontoSolicitado;
+           
+       if ln_existe_cred>=1 then
+           pv_error:='No se puede grabar mas de un credito smart en el dia....!!!';
+           pv_mensaje:='No se puede grabar mas de un credito smart en el dia....!!!';
+           RETURN;
+       end if;
+    end if;       
+    --fin
+    
+    --borra los datos del credito pendiente.
+    begin
+      delete from cred_rubros_tabla where numero_credito=Pn_NumeroCredito;
+      delete from cred_tabla_amortiza_contratada where numero_credito=Pn_NumeroCredito;
+      delete from cred_observ_estados where numero_credito=Pn_NumeroCredito;
+      delete from Cred_Registra_Tasa_Tir_Tea where numero_credito = Pn_NumeroCredito;
+      delete from cred_relacion_cuentas_capta where numero_credito = Pn_NumeroCredito;
+      delete from cred_garantias_polizas where numero_credito = Pn_NumeroCredito;
+      delete from Cred_Activos_Pasivos_Credito where numero_credito = Pn_NumeroCredito;
+      delete from Cred_Ingresos_Egresos_Credito where numero_credito = Pn_NumeroCredito;
+      delete from Cred_Info_Financiera_Credito where numero_credito = Pn_NumeroCredito;
+      delete from cred_creditos where numero_credito=Pn_NumeroCredito;
+    exception when others then
+      rollback;
+      Lv_Error:=sqlerrm;
+      Pv_Error:='Error al crear nuevo credito..';
+      pv_mensaje:='No se puede generara nuevo credito.. intentelo mas tarde.';
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART. Error al crear nuevo credito..', sysdate
+      );
+      commit;    
+      return;
+    end;
+          
+    --
+    begin
+      Select mcli_numero_id,codigo_sucursal 
+      into Lv_IdentificacionSocio,Ln_CodigoSucursalSocio 
+      from socios
+      where codigo_socio=Pn_CodigoSocio
+      and codigo_empresa=Pn_CodigoEmpresa;
+    exception when others then
+      rollback;
+      Lv_Error:=sqlerrm;
+      Pv_Error:='Error al tratar de obtener el numero de identifiacion del socio..';
+      pv_mensaje:='No se puede obtener la identificacion del socio.';
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al obtener la cedula y sucursal del socio', sysdate
+      );
+      commit;    
+      return;
+    end;
+    --PRIMERO VERIFICO SI ES NOVACION DE CREDITO
+
+    if (Pn_NumeroCreditoAnterior1>0 or Pn_NumeroCreditoAnterior2>0) then
+      --inserto o actualizo los creditos a novar
+      for crenov in (select numero_credito credito_a_novar, sum(capitalcal) saldo_capital_pendiente,sum(interescal) Int_Pend_original from Cred_Tabla_Amortiza_Variable 
+                     where numero_credito in (Pn_NumeroCreditoAnterior1,Pn_NumeroCreditoAnterior2)
+                     and estadocal='P'
+                     and codigo_empresa=Pn_CodigoEmpresa
+                     group by numero_credito
+                     order by numero_credito)
+      loop          
+        PK_SOLICITUD_CREDITO.P_REGISTRA_CRED_NOVADO(Pn_CodigoEmpresa, 
+                                                    Ln_CodigoUsuario, 
+                                                    Ln_CodigoSucursalSocio, 
+                                                    crenov.Credito_a_Novar, 
+                                                    Pn_CodigoProducto, 
+                                                    trunc(sysdate), 
+                                                    Pn_MontoSolicitado, 
+                                                    crenov.Saldo_Capital_Pendiente, 
+                                                    crenov.Int_Pend_Original,
+                                                    Pn_NumeroCredito,
+                                                    pv_error);
+                                                    
+        if pv_error is not null then 
+            pv_mensaje:='No se puede registrar credito novado.';
+            rollback;
+            insert into CRED_AUDI_ERROR_CRED_LINEA values (
+            Pn_NumeroCredito, pv_error, 'PK_CREDITO_SMART Error al tratar de registrar credito novado', sysdate
+            );
+            commit;
+            return;    
+        end if;
+        
+        --segundo: Genero la transaccion de deposito de los creditos a novar 
+        PK_SOLICITUD_CREDITO.P_GENERA_TRANSACCION_PAGO (Pn_CodigoEmpresa,
+                                                        Ln_CodigoSucursalSocio,
+                                                        Pn_NumeroCredito,
+                                                        Pn_CodigoSocio,
+                                                        3,--Pn_codigoUsuarioCaja,
+                                                        Pv_Error);
+        if pv_error is not null then 
+            pv_mensaje:='No se puede generar la transaccion de pago.';
+            rollback;
+            insert into CRED_AUDI_ERROR_CRED_LINEA values (
+            Pn_NumeroCredito, pv_error, 'PK_CREDITO_SMART Error al generar la transaccion de Pago del credito novado.', sysdate
+            );
+            commit;
+            return;    
+        end if;        
+
+      end loop;
+      
+    end if;
+
+    --Verifica el cupo en vinculado
+    Pk_Solicitud_Credito.P_ACTUALIZA_CUPO_VINCULADO(Pn_CodigoEmpresa,
+                                                    Pn_MontoSolicitado,
+                                                    'L',
+                                                    Lv_IdentificacionSocio,
+                                                    Lv_error);
+    if Lv_error is not null then 
+      pv_error:= 'No se puede actualizar el cupo de credito vinculado..';
+      pv_mensaje:='No se puede actualizar el cupo de credito vinculado..';
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_error, 'PK_CREDITO_SMART Error al actualizar cupo de vinculado.', sysdate
+      );
+      commit;    
+      return;
+    end if;
+
+    --OBTENGO LA SUCURSAL DEL SOCIO DONDE SE APLICARA EL CREDITO
+    begin
+      select codigo_sucursal into Ln_Codigo_Sucursal
+      from socios
+      where codigo_socio=Pn_codigoSocio
+      and codigo_empresa=Pn_codigoEmpresa;
+    exception when no_data_found then
+      Pv_Error:= 'Error al tratar de obtener la sucursal del socio. ';
+      pv_mensaje:='NO se puede obtener la sucursal del socio. ';
+      lv_error:=sqlerrm;
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, lv_error, 'PK_CREDITO_SMART Error al tratar de obtener la sucursal del socio.', sysdate
+      );
+      commit;    
+      return;
+    end;
+
+    --verifico que el producto este configurado el grupo de credito
+    begin
+      select codigo_grupo 
+      into Ln_CodigoGrupo 
+      from Conf_Productos
+      where codigo_producto=Pn_CodigoProducto
+      and codigo_act_financiera=2
+      and codigo_empresa=Pn_CodigoEmpresa;
+    exception when no_data_found then
+      Pv_Error:= 'Estimado socio(a) existe inconvenientes al generar el credito smart (CodigoGrupo). Por favor comunicarse con cualquier oficina de la Institucion..  ';
+      pv_Mensaje:='No se puede generar el credito smart';
+      Lv_Error:=sqlerrm;
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al tratar de obtener el grupo contable del credito', sysdate
+      );
+      commit;    
+      return;
+    end;
+
+    --verifico que exista creada la cuenta del socio
+    BEGIN
+      
+    Ln_Cuenta_Socio := to_number(Pv_cuenta);
+     
+    exception when others then
+      Pv_Error:= 'Estimado socio(a) ud. no tiene asignada una cuenta. Por favor comunicarse con cualquier oficina de la Institucion..  ';
+      pv_mensaje:='Estimado socio(a) ud. no tiene asignada una cuenta. Por favor comunicarse con cualquier oficina de la Institucion..  ';
+      Lv_Error:=sqlerrm;
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al tratar de obtener el numero de cuenta del socio', sysdate
+      );
+      commit;    
+      return;
+    end;
+
+    --OBTENGO LOS DATOS DE CONFIGURACION DEL PRODUCTO SELECCIONADO
+    PK_SOLICITUD_CREDITO.P_CONFIGURACION_PRODUCTO_CRED (0,
+                                                        Pn_CodigoEmpresa,
+                                                        1, --Codigo_Moneda,
+                                                        Pn_CodigoProducto,
+                                                        Pn_CodigoSocio,
+                                                        Pn_montoSolicitado,
+                                                        Pn_PlazoNumCuotas,
+                                                        'P',
+                                                        Ln_Tasa_Interes,
+                                                        Ln_Mora,
+                                                        C_IMPCRED,
+                                                        Lv_Error);
+                                                                                                   
+    if Lv_Error is not null then
+      Pv_Error:='No se puede generar el credito .. no se puede obtener datos de configuacion del producto.';
+      Pv_mensaje:='No se puede generar el credito .. no se puede obtener datos de configuacion del producto.';
+      Lv_Error:=sqlerrm;
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART no se puede obtener datos de configuacion del producto', sysdate
+      );
+      commit;    
+      return;
+    end if;
+
+    BEGIN
+      select '01'||codigo_prov||codigo_cant||codigo_parr
+      into lv_destino_geo
+      from tes_sb07 t
+      where t.codigo_sucursal = ln_codigo_sucursal;
+    exception when no_data_found then
+      lv_destino_geo:='01010101';
+    end;
+
+    --inserto datos en la cabecera del credito.
+    BEGIN
+        INSERT INTO CRED_CREDITOS VALUES (Pn_NumeroCredito,--numero_credito
+                                          Pn_CodigoEmpresa,--codigo_empresa
+                                          2,--codigo_act_financiera
+                                          1,--codigo_tipo_cli
+                                          1,--codigo_moneda
+                                          Pn_CodigoProducto,--codigo_producto
+                                          Pn_CodigoSocio,--codigo_socio
+                                          trunc(Ld_FechaGenera), --fecha_credito
+                                          'ME' , --codigo_perioc
+                                          'P',--codigo_orirec
+                                          'S', --deb_aut
+                                          Pn_MontoSolicitado ,--cant_soli
+                                          Pn_MontoSolicitado,--tot_innversion
+                                          0,--base_credito
+                                          Pn_PlazoNumCuotas,--num_cuotas
+                                          ln_tasa_interes,--tasa_interes
+                                          ln_mora,--mora
+                                          'P', --tab_amortiza
+                                          0,--tot_dias_mora
+                                          0,--tot_num_moras
+                                          'L',--estado_cred
+                                          'N',--estado
+                                          0, --per_gracia
+                                          Pn_MontoSolicitado,--capital_porpag
+                                          'S',--mismodia
+                                          0,--numdias
+                                          Ln_CodigoUsuario, --oficre
+                                          'Credito Generado via WEB', --obs
+                                          Ln_Codigo_Sucursal,--codigo_sucursal
+                                          1, --codigo_agencia
+                                          'N',--pigper
+                                          'S',--interes_fijo --mod. 10/01/2022 mv.
+                                          0, --porc_pig
+                                          Ld_FechaGenera,--fecini
+                                          Ld_FechaGenera,--fecfin
+                                          'N', --judicial
+                                          Ln_CodigoGrupo, --codigo_grupo
+                                          'OT',--codigo_destino_financiero
+                                          '12',--codigo_sector
+                                          '1223', --codigo_subsector
+                                          0, --costo_judicial
+                                          0,--notificaciones
+                                          0, --gestion_cobro
+                                          NULL,--fecha_gestion_cobro
+                                          'N', --desem_parc
+                                          Pn_MontoSolicitado, --monto_real
+                                          Pn_MontoSolicitado, --saldo_capital
+                                          Ln_CodigoUsuario, --codigo_usuario
+                                          Pn_MontoSolicitado, --monto_acreditado
+                                          nvl(Pv_ObsDestEcon,'Credito Generado de forma automatica..'), --obs_descre
+                                          'N00',--codigo_industria_nivel1
+                                          '020104|00010000001121', --numero_credito_anterior,
+                                          '.',--documento_anterior_credito,
+                                          'N', --credito_reestructurado,
+                                          'N00000', --codigo_industria_nivel2,
+                                          'N00N00000000',--codigo_clasificacion_credito
+                                          Pn_MontoSolicitado,--Cantidad solicitada por el socio.
+                                          6,
+                                          '','',0,lv_destino_geo,'','','SERVER-WEB'); --Codigo Sector Economico
+    EXCEPTION WHEN OTHERS THEN 
+        Pv_Error:='No se puede generar el credito.. completar informaci&oacute;n.';
+        pv_mensaje:='No se puede generar el credito.. completar informaci&oacute;n.';
+        Lv_Error:=sqlerrm;
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART No puede insertar la informaci&oacute;n en cred_creditos', sysdate
+        );
+        commit;    
+        return;
+    END;
+
+    --
+    begin
+      insert into cred_observ_estados
+      values
+      (Pn_NumeroCredito, 'L', substr('C.L.' || TRIM(PV_PLATAFORMA) || '/' || PV_ID_DISPOSITIVO,1,500), sysdate);
+    exception when others then
+      Pv_Error:='Error al insertar Observaciones de credito..';
+      pv_mensaje:='Error al insertar Observaciones de credito..';
+      Lv_Error:=sqlerrm;
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al insertar Observaciones de credito.', sysdate
+      );
+      commit;    
+      return;
+    end;
+    
+
+    PK_SERVICIOS_WEB.P_CALCULA_FECHA_PAGO(case when Pv_tipo_garantia='04' then Pn_num_ref_garantia else 0 end,
+                                          Pn_codigoempresa,
+                                          PD_FECHA_PRIM_PAGO,
+                                          Lv_mismoDia,
+                                          Ln_PlazoNumCuotas,
+                                          Ln_dias_periodo,
+                                          Ln_NumDias,
+                                          pv_error);
+    IF PV_ERROR IS NOT NULL THEN
+      pv_mensaje:='No se puede calcular la fecha de pago.';
+      RETURN; 
+    END IF;
+
+    --GENERA LAS TABLAS DE AMORTIZACION Y RUBROS
+    begin
+        PK_SOLICITUD_CREDITO.P_TABLAS(Pn_codigoEmpresa,
+                 Ln_Codigo_Sucursal,
+                 Ln_Codigo_Agencia,
+                 Ln_Codigo_Moneda,
+                 Pn_CodigoSocio, --Ln_Codigo_Usuario,
+                 Ln_Tasa_Interes,
+                 Ln_PlazoNumCuotas,
+                 ln_dias_periodo,
+                 Ln_PlazoNumCuotas,
+                 Pn_montoSolicitado,
+                 Pn_codigoProducto,
+                 Lv_MismoDia,
+                 Ln_NumDias,
+                 Ln_Per_Gracia,
+                 Ln_Per_Gracia1,
+                 Pv_tipoAmortizacion,
+                 Ln_Total_Rubros,
+                 Ln_TotalRub_SV,
+                 trunc(sysdate),
+                 --
+                 Pn_codigoSocio,
+                 'N', --Pv_tipo_operacion      in varchar2,--N=nueva, V=novada, E=reestructurada, F=refinanciada
+                 0, --Pn_num_cred_novado     in number,
+                 0, --Pn_porc_aporte_patri   in number,
+                 --                 
+                 C_RUBROS,
+                 C_TABLA,
+                 Pv_Error,
+                 Ln_carga_tablas);        
+
+                 --condiciones para los rubros
+                 IF Pv_tipo_garantia is not null and Pn_codigo_prod_garantia in (0,2) then --puede ser 04 plazo fijo y 05 productos captacion (0=poliza, 2=certificados, 7=cesantia
+                     UPDATE CRED_TABLA_AMORTIZA_TEMP 
+                     SET rubros=0
+                     WHERE CODIGO_USUARIO=Pn_codigoSocio
+                     AND CODIGO_MONEDA=1
+                     AND CODIGO_EMPRESA=1;
+                     
+                     delete from cred_rubros_temp 
+                     where codigo_ot_rub_ad=3 --seguro desgravamen
+                     and codigo_usuario=Pn_codigoSocio;
+    
+                     delete from cred_rubros_tabla_temp
+                     where codigo_ot_rub_ad=3
+                     and codigo_usuario=Pn_codigoSocio;
+    
+                     UPDATE CRED_TABLA_AMORTIZA_TEMP 
+                     SET TOTAL=CAPITAL+INTERES+RUBROS
+                     WHERE CODIGO_USUARIO=Pn_codigoSocio
+                     AND CODIGO_MONEDA=1
+                     AND CODIGO_EMPRESA=1;
+                 end if;
+                         
+        if Pv_Error is not null then 
+            lv_error:=Pv_Error;        
+            pv_mensaje:='No se puede generar tabla de amortizacion.';
+
+            rollback;
+            insert into CRED_AUDI_ERROR_CRED_LINEA values (
+            Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al generar la tabla de amortizacion.', sysdate
+            );
+            commit;    
+            return;
+        end if;
+    EXCEPTION WHEN OTHERS THEN 
+        Pv_Error:='No se puede generar tabla de amortizacion.'||sqlerrm;
+        pv_mensaje:='No se puede generar tabla de amortizacion.';
+        Lv_Error:=sqlerrm;
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar al procedimiento P_TABLAS', sysdate
+        );
+        commit;    
+        return;
+    END;
+    
+    --GRABA LAS TABLAS DE AMORTIZACION Y RUBROS
+    begin
+        PK_SOLICITUD_CREDITO.P_GRABA_TABLAS ( Pn_CodigoEmpresa,
+                                              Ln_Codigo_Moneda,
+                                              Pn_CodigoSocio, --- Ln_Codigo_Usuario,
+                                              Pn_NumeroCredito);
+    exception when others then
+        lv_error:=sqlerrm;        
+        pv_error:='No se puede grabar tabla de amortizacion.'||sqlerrm;
+        pv_mensaje:='No se puede grabar tabla de amortizacion.';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_SOLICITUD_CREDITO.P_GRABA_TABLAS', sysdate
+        );
+        commit;    
+        return;   
+    end;
+    
+    --INSERTA LA CUENTA DE AHORROS
+    begin
+        INSERT INTO cred_relacion_cuentas_capta values (Pn_NumeroCredito,1,Ln_Codigo_Moneda,Ln_Cuenta_Socio,
+                                                        0,0,0,1,0,'S',1,'N');
+    exception when others then 
+        lv_error:=sqlerrm;        
+        pv_error:='No se puede grabar relacion de cuentas en credito...comuniquese con su asesor.'||sqlerrm;
+        pv_mensaje:='No se puede grabar relacion de cuentas en credito...comuniquese con su asesor.';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al insertar en cred_relacion_cuentas_capta', sysdate
+        );
+        commit;    
+        return;      
+    end;
+
+    --GRABA LOS IMPUESTOS DEL CREDITO
+    LOOP
+      FETCH C_IMPCRED INTO Ln_codigo_tipo_impuesto,Lv_descripcion,Lv_tabla, Lv_campo, Lv_valor_porc, Ln_valor,Ln_valor_total,Lv_modifica_interes;
+      EXIT WHEN C_IMPCRED%NOTFOUND;
+        if Ln_codigo_tipo_impuesto is not null then
+          begin
+              INSERT INTO CRED_IMPUESTOS_CREDITO
+              VALUES(Pn_NumeroCredito,Ln_codigo_tipo_impuesto,Lv_valor_porc,Ln_valor,Ln_valor_total,
+              'BL_DATCRE','CANSOL',Pn_CodigoEmpresa);
+          exception when others then
+              lv_error:=sqlerrm;        
+              pv_error:='No se puede gragar impuestos del credito.. comuniquese con su asesor'||sqlerrm;
+              pv_mensaje:='No se puede gragar impuestos del credito.. comuniquese con su asesor';
+              rollback;
+              insert into CRED_AUDI_ERROR_CRED_LINEA values (
+              Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al tratar de insertar en CRED_IMPUESTOS_CREDITO', sysdate
+              );
+              commit;    
+              return;            
+          end;
+        end if;
+    END LOOP;
+    CLOSE C_IMPCRED;
+
+    CLOSE C_RUBROS; 
+    OPEN C_RUBROS FOR
+    SELECT forma_aplica, codigo_ot_rub_ad, descripcion, codigo_producto_capta, cuen_numero_cuenta,
+           tabla, campo, porc_valor, valor, valor_total_flat, valor_total_dist_cansol, valor_total_dist_salcap,
+           tipo_calculo, cue_codigo, modifica_valor, tipo_cta
+    from cred_rubros_temp
+    WHERE CODIGO_USUARIO=Pn_CodigoSocio
+    AND CODIGO_MONEDA=1
+    AND CODIGO_EMPRESA=1
+    order by codigo_ot_rub_ad;
+
+    LOOP
+      FETCH C_RUBROS INTO Ln_FormaAplicaRub,Ln_CodigoOtRubAd,Lv_descripcion,Ln_CodigoProdCaptaRub,
+                          Ln_CuenNumeroCuentaRub,Lv_tabla,Lv_campo,Lv_ValorPorcRub,Ln_ValorCodigoOtRub,
+                          Ln_ValorRubroFlat,Ln_ValorRubro_SV,Ln_ValorRubro_SV_SC,
+                          lv_tipoCalculo,lv_cuecodigo,lv_modvalor,Ln_TipoCuentaRub;
+      EXIT WHEN C_RUBROS%NOTFOUND;
+        BEGIN
+            PK_SOLICITUD_CREDITO.P_GRABA_RUBROS_CRED ( Pn_CodigoEmpresa,
+                                                       Ln_CodigoOtRubAd,
+                                                       Lv_ValorPorcRub,
+                                                       Ln_ValorCodigoOtRub,
+                                                       Ln_ValorRubroFlat,
+                                                       Ln_ValorRubro_SV,
+                                                       Ln_ValorRubro_SV_SC,
+                                                       Ln_FormaAplicaRub,
+                                                       Ln_CuenNumeroCuentaRub,
+                                                       Ln_CodigoProdCaptaRub,
+                                                       Pn_CodigoSocio,
+                                                       Ln_TipoCuentaRub,
+                                                       Pn_NumeroCredito);
+        EXCEPTION WHEN OTHERS THEN 
+          lv_error:=sqlerrm;        
+          pv_error:='No se puede grabar rubros de credito.. comuniquese con su asesor..'||sqlerrm;
+          pv_mensaje:='No se puede grabar rubros de credito.. comuniquese con su asesor..';
+          rollback;
+          insert into CRED_AUDI_ERROR_CRED_LINEA values (
+          Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_SOLICITUD_CREDITO.P_GRABA_RUBROS_CRED', sysdate
+          );
+          commit;    
+          return;          
+        END;
+    END LOOP;
+    CLOSE C_RUBROS;   
+
+    BEGIN
+      SELECT CODIGO
+      INTO LN_TIPO_CARTERA
+      FROM bce_seg_oper_creditos
+      WHERE CODIGO_SEGMENTO=Ln_CodigoGrupo
+      AND Pn_MontoSolicitado BETWEEN RANGOINICIAL AND RANGOFINAL;
+    exception when no_data_found then
+      Pv_Error:= 'Estimado socio(a) existe inconvenientes al generar el credito smart (Tipo de Cartera). Por favor comunicarse con cualquier oficina de la Institucion..  ';
+      pv_mensaje:='Estimado socio(a) existe inconvenientes al generar el credito smart (Tipo de Cartera). ';
+      lv_error:=sqlerrm;        
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al obtener el tipo de cartera.', sysdate
+      );
+      commit;    
+      return;          
+    end;
+  
+    P_TEA(Pn_NumeroCredito,PN_TEA,Ln_Tir,PV_ERROR);
+ 
+    PN_TEA:=ROUND(PN_TEA*100,2);
+    Ln_Tir:=ROUND(Ln_Tir*100,2);
+    
+    BEGIN
+      select MAX(TEA_BC) 
+      into ln_tea
+      from bce_seg_oper_creditos s
+      where s.codigo_segmento = Ln_CodigoGrupo
+      and Pn_MontoSolicitado BETWEEN  RANGOINICIAL and RANGOFINAL;
+    exception when others then 
+        lv_error:=sqlerrm;        
+        pv_error:='No se puede obtener el TEA.. comuniquese con su asesor..'||sqlerrm;
+        pv_mensaje:='No se puede obtener el TEA.. comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al obtener el TEA.', sysdate
+        );
+        commit;    
+        return;          
+    end;
+        --validacion TEA BANCO CENTRAL
+    IF (NVL(PN_TEA,0) > nvl(ln_tea,0)) THEN
+      PV_ERROR:='Del Credito Actual supera el porcentaje del valor del TEA BANCO CENTRAL '||Ln_Tea;
+      pv_mensaje:='Del Credito Actual supera el porcentaje del valor del TEA BANCO CENTRAL '||Ln_Tea;
+      lv_error:=PV_ERROR;        
+      rollback;
+      insert into CRED_AUDI_ERROR_CRED_LINEA values (
+      Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART NVL(PN_TEA,0) > nvl(ln_tea,0)', sysdate
+      );
+      commit;    
+      return;          
+    END IF;
+
+    begin
+        INSERT INTO CRED_REGISTRA_TASA_TIR_TEA VALUES (Pn_CodigoEmpresa,Pn_NumeroCredito,Pn_Tea,Ln_Tir,SYSDATE);
+        exception when others then 
+        lv_error:=sqlerrm;        
+        pv_error:='No se puede registrar TEA.. comuniquese con su asesor..'||sqlerrm;
+        pv_mensaje:='No se puede registrar TEA.. comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error no se puede insertar CRED_REGISTRA_TASA_TIR_TEA', sysdate
+        );
+        commit;    
+        return;          
+    end;
+
+    begin
+        INSERT INTO CRED_REGISTRA_SEGMENTO_CRED_BC VALUES (Pn_CodigoEmpresa,Pn_NumeroCredito,
+                                                          LN_TIPO_CARTERA,
+                                                          Ln_CodigoGrupo,SYSDATE);
+    exception when others then 
+        lv_error:=sqlerrm;        
+        pv_error:='No se puede registrar SEGMENTO BC.. comuniquese con su asesor..'||sqlerrm;
+        pv_mensaje:='No se puede registrar SEGMENTO BC.. comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error no se puede insertar CRED_REGISTRA_SEGMENTO_CRED_BC', sysdate
+        );
+        commit;    
+        return;          
+    end;
+
+    
+
+
+
+    --Genero la transaccion en captaciones de acreditacion del credito
+    BEGIN
+        SELECT CODIGO_TRANSACCION,CODIGO_CONCEPTO,CODIGO_PRODUCTO
+        into codigo_transaccion_cap,codigo_concepto_cap,codigo_producto_cap
+        FROM CONF_CODIGO_CONCEPTOS_TRAN_TN
+        WHERE ID_TRANSA=3
+        AND  CODIGO_ACT_FINANCIERA=1
+        AND CODIGO_MONEDA=Ln_Codigo_Moneda
+        AND CODIGO_TIPO_CLI=1
+        and codigo_producto = 1;
+    EXCEPTION WHEN OTHERS THEN
+        lv_error:=sqlerrm;        
+        pv_error:='No se pueden obtener transaccion para acreditacion del credito..'||sqlerrm;
+        pv_mensaje:='No se pueden obtener transaccion para acreditacion del credito..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART No se pueden obtener transaccion para acreditacion del credito..', sysdate
+        );
+        commit;    
+        return;  
+    END;
+    
+   
+    PK_GENERA_MOVIMIENTOS.P_TRANSACCION (Pn_CodigoEmpresa,
+                                         1,
+                                         1,--Tipo_Cliente,
+                                         codigo_producto_cap,
+                                         Ln_Codigo_Moneda,
+                                         codigo_concepto_cap,
+                                         Ln_Cuenta_Socio, --cuenta
+                                         Lv_IdentificacionSocio, --cedula
+                                         codigo_transaccion_cap,
+                                         Pn_NumeroCredito,
+                                         Pn_MontoSolicitado,
+                                         0,
+                                         '.',
+                                         Ln_Codigo_Sucursal,
+                                         Ln_Codigo_Agencia,
+                                         'inspiron',
+                                         Ln_CodigoUsuario,
+                                         Ln_CodigoSucursalSocio,--sucursal del socio
+                                         NULL,
+                                         Ln_numeroTRX,
+                                         Lv_Error);
+    if Lv_Error is not null then
+        pv_error:='No se puede grabar transaccion..comuniquese con su asesor.. '||sqlerrm;
+        pv_mensaje:='No se puede grabar transaccion..comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_GENERA_MOVIMIENTOS.P_TRANSACCION (pt)', sysdate
+        );
+        commit;    
+        return;  
+    end if;
+
+     --GENERA LAS TRANSACCIONES DE ACUERDO A LOS RUBROS FLAT
+    PK_SOLICITUD_CREDITO.P_GENERA_TRANSA_RUBROS ( Pn_CodigoEmpresa,
+                                                  Ln_Codigo_Moneda,
+                                                  Ln_Codigo_Sucursal,
+                                                  Ln_Codigo_Agencia,
+                                                  Ln_CodigoUsuario,
+                                                  Pn_NumeroCredito,
+                                                  Pn_CodigoSocio,
+                                                  Lv_Error);
+    if Lv_Error is not null then
+        pv_error:=lv_error;
+        pv_mensaje:='No se puede grabar transaccion de rubros..comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_SOLICITUD_CREDITO.P_GENERA_TRANSA_RUBROS', sysdate
+        );
+        commit;    
+        return;  
+    end if;
+                                                  
+    begin
+        insert into cred_web_creditos
+        values
+          (Pn_codigoEmpresa, Pn_NumeroCredito, Pn_codigoSocio, Pn_codigoProducto, Pn_montoSolicitado, Pn_PlazoNumCuotas, Pn_Cod_DestinoEcon, Pv_Desc_DestinoEcon);
+    exception when others then 
+        pv_error:=sqlerrm;
+        pv_mensaje:='No se puede insertar datos del credito en web ..comuniquese con su asesor..';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al insertar en cred_web_creditos', sysdate
+        );
+        commit;    
+        return;  
+    
+    end;
+    --CONTABILIZA EL CREDITO
+    IF PV_ERROR IS NULL THEN
+      
+      PK_SERVICIOS_WEB.P_CONTABILIZA_CREDITO( Pn_CodigoEmpresa,
+                                              Ln_Codigo_Moneda,
+                                              Ln_CodigoGrupo,
+                                              Pn_CodigoProducto,
+                                              Ln_CodigoUsuario,
+                                              Pn_NumeroCredito,
+                                              Pn_MontoSolicitado,
+                                              Ln_Codigo_Sucursal,
+                                              Pv_Error);
+      if Pv_Error is not null then
+        Lv_Error:=pv_error;
+        pv_mensaje:='Estimado socio(a) existe inconvenientes al generar el credito smart (Contabilidad). Por favor comunicarse con cualquier oficina de la Institucion..  ';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_SERVICIOS_WEB.P_CONTABILIZA_CREDITO', sysdate
+        );
+        commit;    
+        return;  
+      end if;
+      
+      
+    END IF;
+
+    
+    Pk_Solicitud_Credito.P_GENERA_PAGO_TOTAL (Pn_CodigoEmpresa,
+                                              Ln_CodigoSucursalSocio,
+                                              Pn_NumeroCredito,
+                                              Pn_CodigoSocio,
+                                              3,--Pn_codigoUsuarioCaja,
+                                              Pv_Error);
+    if Pv_Error is not null then
+        Lv_Error:=pv_error;
+        Pv_mensaje:='Estimado socio(a) existe inconvenientes al generar el PAGO TOTAL. Por favor comunicarse con cualquier oficina de la Institucion..  ';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar Pk_Solicitud_Credito.P_GENERA_PAGO_TOTAL', sysdate
+        );
+        commit;    
+        return;  
+    end if;
+    
+    --graba la garantia bajo poliza
+    if Pn_num_ref_garantia>0 then
+      begin
+        select mcli_nombres,mcli_apellidos, codigo_numero_id
+        into lv_nombres_conyuge, lv_apellidos_conyuge, lv_cedula_conyuge
+        from socios_datos_conyuges 
+        where codigo_socio=Pn_CodigoSocio;
+      exception when others then
+        lv_nombres_conyuge:='';
+        lv_apellidos_conyuge:='';
+        lv_cedula_conyuge:='';
+      end;
+      
+      begin
+        select codigo_estado_civil
+        into ln_codigo_est_civil
+        from socios
+        where codigo_socio=Pn_codigoSocio;
+      exception when others then
+        ln_codigo_est_civil:='';
+      end;
+      
+      SELECT SEC_FORMALIZA_GAR.nextval
+      INTO   Ln_numero_formaliza
+      FROM   sys.dual;
+      /* comentario el 24/10/2022 no se encuentra sentido de la consulta
+      IF Pv_tipo_garantia='04' then 
+          begin
+            select capital 
+            into Ln_ValorPoliza 
+            from Capta_Certificados_Deposito
+            where codigo_plazo=Pn_num_ref_garantia
+            and codigo_empresa=Pn_CodigoEmpresa;
+          exception when no_data_found then
+            Ln_ValorPoliza:=0;
+          when others then
+            Lv_Error:=sqlerrm;
+            pv_error:=lv_error;
+            pv_mensaje:='Error al tratar de obtener el valor de la poliza.. comuniquese con su asesor. ';
+            rollback;
+            insert into CRED_AUDI_ERROR_CRED_LINEA values (
+            Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al tratar de obtener el valor de la poliza', sysdate
+            );
+            commit;    
+            return;        
+          end;  
+      end if;
+      */
+      begin
+        INSERT INTO CRED_GARANTIAS_CREDITOS VALUES (
+          Pv_tipo_garantia,
+          Pn_codigoSocio,
+          Pn_numeroCredito,
+          Pn_CodigoEmpresa, 
+          'N',
+          lv_apellidos_conyuge, --Pv_Apellidos_cony_socio,
+          lv_nombres_conyuge, --Pv_Nombres_cony_socio,
+          lv_cedula_conyuge, --Pv_Cedula_cony_socio,
+          ln_codigo_est_civil, --Pn_Estado_civil_socio,
+          0, --numero de formalizacion,
+          3, 
+          sysdate,
+          substr(PV_ID_DISPOSITIVO,1,60)
+          ); 
+      exception when others then
+        pv_error:='Error al momento de guardar el tipo de garantia: ' || sqlerrm;
+        pv_mensaje:='Error al momento de guardar el tipo de garantia.' || pv_tipo_garantia;
+        return;
+      end;
+      
+      IF Pv_tipo_garantia='04' then 
+          begin  
+              insert into cred_garantias_polizas
+                values
+                (Pn_numeroCredito, Pn_num_ref_garantia, Ln_numero_formaliza , Pn_codigoEmpresa, Pn_MontoSolicitado, 'Garantia por Credito Smart Nro: ' || Pn_NumeroCredito);
+          exception when others then
+              Lv_Error:=sqlerrm;
+              pv_error:=lv_error;
+              pv_mensaje:='Error al tratar de insertar las garantias de poliza.. comuniquese con su asesor. ';
+              rollback;
+              insert into CRED_AUDI_ERROR_CRED_LINEA values (
+              Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART.P_GENERA_CREDITO_WEB_LINEA Error al tratar de insertar en cred_garantias_polizas', sysdate
+              );
+              commit;    
+              return;       
+          end;
+      end if; --garantia con poliza 
+      
+      --garantia con cuentas 
+      IF Pv_tipo_garantia='05' then 
+          begin  
+              insert into cred_garantias_cuentas
+                values
+                (Pn_numeroCredito,Pn_codigoEmpresa,Pn_CodigoSocio, Pn_codigo_prod_garantia, 
+                Pn_num_ref_garantia, Pn_MontoSolicitado,'Garantia por Credito Smart Nro: ' || Pn_NumeroCredito, Ln_numero_formaliza);
+              
+              --bloquea el valor de la garantia.
+              P_BLOQUEA_VALOR_CUENTAS(Pn_num_ref_garantia, --PN_CUEN_NUMERO_CUENTA   IN NUMBER,
+                                      1, -- PN_CODIGO_MONEDA        IN NUMBER,
+                                      Pn_codigo_prod_garantia, --PN_CODIGO_PRODUCTO      IN NUMBER,
+                                      9, --PN_CODIGO_BLOQUEO       IN NUMBER,
+                                      Pn_MontoSolicitado, --PN_VALOR_BLOQUEO        IN NUMBER,
+                                      PV_ERROR);
+              if pv_error is not null then
+                  pv_mensaje:='Error al tratar de bloquear el valor de la cuenta.. comuniquese con su asesor. ';
+                  rollback;
+                  insert into CRED_AUDI_ERROR_CRED_LINEA values (
+                  Pn_NumeroCredito, Pv_Error, 'PK_CREDITO_SMART.P_GENERA_CREDITO_WEB_LINEA Error al tratar de bloquear valor de cuenta', sysdate
+                  );
+                  commit;    
+                  return;       
+              end if;
+          exception when others then
+              Lv_Error:=sqlerrm;
+              pv_error:=lv_error;
+              pv_mensaje:='Error al tratar de insertar las garantias con cuentas.. comuniquese con su asesor. ';
+              rollback;
+              insert into CRED_AUDI_ERROR_CRED_LINEA values (
+              Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART.P_GENERA_CREDITO_WEB_LINEA Error al tratar de insertar en cred_garantias_cuentas', sysdate
+              );
+              commit;    
+              return;       
+          end;
+          
+      end if; --garantia con cuentas       
+
+    end if;  --si tiene garantia
+
+    --inserta la informacion financiera del socio
+    Pk_Servicios_Web.CARGA_INFORMACION_FINANCIERA (Pn_NumeroCredito,
+                                                   Pn_CodigoEmpresa,
+                                                   Pn_CodigoSocio,
+                                                   Pv_Error);
+    if Pv_Error is not null then
+        Lv_Error:=pv_error;
+        pv_mensaje:='No se puede cargar la informacion financiera... Por favor comunicarse con cualquier oficina de la Institucion..  ';
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar Pk_Servicios_Web.CARGA_INFORMACION_FINANCIERA', sysdate
+        );
+        commit;    
+        return;  
+    end if;  
+
+    ---graba auditoria
+    PK_SERVICIOS_WEB.P_GUARDA_AUDITORIA('CREDITO_LINEA', --PV_SERVICIO          IN VARCHAR2,
+                                       PV_PLATAFORMA, 
+                                       PV_ID_DISPOSITIVO, 
+                                       Pn_CodigoSocio,
+                                       0, --PN_CUEN_NUMERO_CUENTA,
+                                       Pn_CodigoProducto,
+                                       Pn_NumeroCredito, --PN_CODIGO_MOVIMIENTO IN NUMBER,
+                                       to_char(Pn_NumeroCredito),    
+                                       Pv_error);
+    if pv_error is not null then
+        Lv_Error:=pv_error;
+        Pv_mensaje:='No se puede grabar auditoria... Por favor comunicarse con cualquier oficina de la Institucion..  ';
+
+        rollback;
+        insert into CRED_AUDI_ERROR_CRED_LINEA values (
+        Pn_NumeroCredito, Lv_Error, 'PK_CREDITO_SMART Error al llamar PK_SERVICIOS_WEB.P_GUARDA_AUDITORIA', sysdate
+        );
+        commit;    
+        return;  
+    end if;
+
+  EXCEPTION WHEN OTHERS THEN
+    lv_error:=(sqlerrm);
+    pv_mensaje:='Error al tratar de liquidar el credito... comuniquese con su asesor..';
+    rollback;
+    insert into CRED_AUDI_ERROR_CRED_LINEA values (
+    Pn_NumeroCredito, lv_error, 'Error General en Liquidacion Credito', sysdate
+    );
+    commit;
+  END P_GENERA_CREDITO_WEB_LINEA;

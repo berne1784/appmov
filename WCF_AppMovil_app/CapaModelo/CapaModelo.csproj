@@ -1,0 +1,84 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{51534D99-BD3F-4012-BD5B-8E8297DAEC42}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>CapaModelo</RootNamespace>
+    <AssemblyName>CapaModelo</AssemblyName>
+    <TargetFrameworkVersion>v4.5.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="BenficiarioTransferenciaInt.cs" />
+    <Compile Include="BuzonQuejasJSON.cs" />
+    <Compile Include="clsBilleteraExternaJSON.cs" />
+    <Compile Include="clsComerciosSucJSON.cs" />
+    <Compile Include="clsComerciosJSON.cs" />
+    <Compile Include="clsConfiguracionWebJSON.cs" />
+    <Compile Include="clsContactosJSON.cs" />
+    <Compile Include="clsCreditoEnLineaJSON.cs" />
+    <Compile Include="clsDatosSimuladorCredito.cs" />
+    <Compile Include="clsDetalleCreditos.cs" />
+    <Compile Include="clsEmpresaElectricaJSON.cs" />
+    <Compile Include="clsEncuestasJSON.cs" />
+    <Compile Include="clsEstadoEconomico.cs" />
+    <Compile Include="clsFacilitoJSON.cs" />
+    <Compile Include="clsFavoritosJSON.cs" />
+    <Compile Include="clsFirmaDigitalJSON.cs" />
+    <Compile Include="clsImpresionPagareJSON.cs" />
+    <Compile Include="clsInfoSocioJSON.cs" />
+    <Compile Include="clsMovimientosSocios.cs" />
+    <Compile Include="clsRegistraSocio.cs" />
+    <Compile Include="clsRegistroCivilJSON.cs" />
+    <Compile Include="clsRespuestasJSON.cs" />
+    <Compile Include="clsDirecciones.cs" />
+    <Compile Include="clsSmartJSON.cs" />
+    <Compile Include="clsTransferenciasJSON.cs" />
+    <Compile Include="clsUltimoAcceso.cs" />
+    <Compile Include="clsVerificacionUsuarioJSON.cs" />
+    <Compile Include="clsPremioJSON.cs" />
+    <Compile Include="FotoJSON.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="RefreshTokenResp.cs" />
+    <Compile Include="Usuario.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+</Project>

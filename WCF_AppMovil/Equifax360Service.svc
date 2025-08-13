@@ -1,0 +1,1 @@
+﻿<%@ ServiceHost Language="C#" Debug="true" Service="Equifax360Service" CodeBehind="~/App_Code/Equifax360Service.cs" %>
